@@ -22,8 +22,9 @@ import {
 } from "./middleware/rateLimit";
 import { setCsrfToken, requireCsrfToken } from "./middleware/csrf";
 import { rateLimit } from "express-rate-limit";
-import { MLService, pythonDaemon, calculateClinicalFallback, generateRequestFingerprint, type PredictionResult } from "./services/mlService";
-import { getAssessmentQueue, getPythonExecutable, getQueueMetrics } from "./queue";
+import { getPool } from "./db";
+import { MLService, pythonDaemon, calculateClinicalFallback, generateRequestFingerprint, isPythonAvailable, type PredictionResult } from "./services/mlService";
+import { getAssessmentQueue, getPythonExecutable, getQueueMetrics, verifyRedisConnection } from "./queue";
 import { execFile } from "child_process";
 import path from "path";
 import { escapeCsvCell } from "./utils/csvSanitizer";
@@ -194,6 +195,36 @@ export async function registerRoutes(
     });
   });
 
+  app.get("/api/health", async (_req, res) => {
+    let dbStatus: "connected" | "error" = "error";
+    try {
+      await getPool().query("SELECT 1");
+      dbStatus = "connected";
+    } catch {
+      dbStatus = "error";
+    }
+
+    let redisStatus: "connected" | "unavailable" = "unavailable";
+    try {
+      const isRedisOk = await verifyRedisConnection();
+      redisStatus = isRedisOk ? "connected" : "unavailable";
+    } catch {
+      redisStatus = "unavailable";
+    }
+
+    const pythonStatus: "available" | "unavailable" = isPythonAvailable
+      ? "available"
+      : "unavailable";
+
+    res.json({
+      status: "ok",
+      db: dbStatus,
+      redis: redisStatus,
+      python: pythonStatus,
+      timestamp: new Date().toISOString(),
+    });
+  });
+
   // CSRF token endpoint — clients call this to get a csrf-token cookie
   app.get("/api/csrf-token", (req, res) => {
     setCsrfToken(req, res);
@@ -270,6 +301,7 @@ export async function registerRoutes(
 
       const assessments = await storage.getAssessments(limit, cursor, userEmail);
 
+      res.setHeader('Cache-Control', 'private, max-age=30, must-revalidate');
       res.json(assessments);
 
     } catch (err) {
@@ -684,7 +716,7 @@ export async function registerRoutes(
         featureDistributions: metrics.feature_distributions,
         trainingDurationMs: metrics.training_duration_ms,
         status: "completed",
-      });
+      } as any);
 
       logger.info(`Model retrained: version ${nextVersion}, accuracy ${metrics.accuracy}`);
       res.json(record);

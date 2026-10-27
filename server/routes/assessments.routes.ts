@@ -25,6 +25,7 @@ import {
 } from "../controllers/assessments.controller";
 import { storage } from "../storage";
 import sanitizeHtml from "sanitize-html";
+import { calculateClinicalFallback } from "../services/clinicalFallback";
 import { canAccessPatientRecord } from "../services/authz/patient-access";
 import { logAccessAttempt } from "../security/access-audit";
 import { logger } from "../logger";
@@ -71,6 +72,14 @@ assessmentsRouter.post(
   requireVerified,
   assessmentLimiter,
   validateDTO(api.assessments.create.input),
+  (req, res, next) => {
+    const input = req.body;
+    if (input && typeof input.patientName === "string") {
+      const safePatientName = sanitizeHtml(input.patientName, { allowedTags: [], allowedAttributes: {} }).trim();
+      input.patientName = safePatientName;
+    }
+    next();
+  },
   createAssessment
 );
 
@@ -108,6 +117,10 @@ assessmentsRouter.get(
   "/",
   requireAuth,
   requireVerified,
+  (_req, res, next) => {
+    res.setHeader("Cache-Control", "private, max-age=30, must-revalidate");
+    next();
+  },
   getAssessments
 );
 
@@ -182,9 +195,9 @@ assessmentsRouter.patch(
         return res.status(400).json({ message: "api.errors.clinicalNoteString" });
       }
 
-      const sanitized = sanitizeHtml(clinicalNote);
+      const safeClinicalNote = sanitizeHtml(clinicalNote || "", { allowedTags: [], allowedAttributes: {} });
 
-      const updated = await storage.updateClinicalNote(id, sanitized);
+      const updated = await storage.updateClinicalNote(id, safeClinicalNote);
       if (!updated) {
         return res.status(500).json({ message: "api.errors.updateClinicalNoteFailed" });
       }

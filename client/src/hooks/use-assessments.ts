@@ -227,11 +227,24 @@ export function useCreateAssessment() {
       queryClient.invalidateQueries({ queryKey: ["assessments-patient"] });
     },
     onError: (error: unknown) => {
+      const err = error as Error & { status?: number };
+      let description = err.message || "An unexpected error occurred during the assessment.";
+      if (err.message?.includes("timed out") || err.message?.includes("taking longer")) {
+        description = "The analysis took too long. Please check your History for results.";
+      } else if (err.status === 400) {
+        description = "Please check the form — some values are invalid.";
+      } else if (err.status === 401) {
+        description = "Your session has expired. Please log in again.";
+      } else if (err.status === 403) {
+        description = "You do not have permission to create assessments.";
+      } else if (err.status === 429) {
+        description = "Too many requests. Please wait a moment and try again.";
+      } else if (err.status === 503 || err.status === 502) {
+        description = "The assessment service is temporarily unavailable. Please try again shortly.";
+      }
       toast({
         title: "Assessment Failed",
-        description: (error as Error).message?.includes("timed out")
-          ? "The analysis took too long. Please try again."
-          : (error as Error).message || "An unexpected error occurred during the assessment.",
+        description,
         variant: "destructive",
       });
     },

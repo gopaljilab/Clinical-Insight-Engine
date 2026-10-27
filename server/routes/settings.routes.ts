@@ -15,7 +15,8 @@ const updateSettingsSchema = z.object({
 router.get("/", requireAuth, async (req, res) => {
   try {
     const db = getDb();
-    const [user] = await db.select().from(users).where(eq(users.id, req.user!.id));
+    const userId = (req.user as any)?.id ?? req.session?.user?.id;
+    const [user] = await db.select().from(users).where(eq(users.id, userId));
 
     if (!user) {
       return res.status(404).json({ message: "User not found" });
@@ -32,10 +33,11 @@ router.patch("/", requireAuth, validateDTO(updateSettingsSchema), async (req, re
     const { reportFrequency } = req.body;
     const db = getDb();
 
+    const userId = (req.user as any)?.id ?? req.session?.user?.id;
     const [updatedUser] = await db
       .update(users)
       .set({ reportFrequency })
-      .where(eq(users.id, req.user!.id))
+      .where(eq(users.id, userId))
       .returning();
 
     res.json({ reportFrequency: updatedUser.reportFrequency });

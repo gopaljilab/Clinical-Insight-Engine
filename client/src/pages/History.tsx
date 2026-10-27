@@ -61,7 +61,7 @@ function HighlightText({ text, search }: { text: string; search: string }) {
   );
 }
 
-const PAGE_SIZE = 10;
+const PAGE_SIZE = 20;
 
 export default function History() {
   useEffect(() => {
@@ -99,14 +99,15 @@ export default function History() {
   // Filter drawer state
   const [filterSheetOpen, setFilterSheetOpen] = useState(false);
 
-  const { data: assessmentsData, isLoading, error } = useAssessments({
-    page: 1,
-    limit: 1000,
+  const { data, isLoading, error } = useAssessments({
+    page: currentPage,
+    limit: PAGE_SIZE,
     sortBy: sortField,
     order: sortOrder,
   });
 
-  const assessments = assessmentsData?.data ?? [];
+  const assessmentsData = data;
+  const assessments = data?.data ?? [];
 
   const { mutate: deleteAssessment } = useDeleteAssessment();
 
@@ -327,7 +328,7 @@ export default function History() {
 
   const exportFilteredPdf = async () => {
     try {
-      downloadBulkAssessmentPdf(filteredAssessments);
+      downloadBulkAssessmentPdf(filteredAssessments as any);
     } catch (err: any) {
       toast({ title: "Export Error", description: err.message, variant: "destructive" });
     }
@@ -828,10 +829,10 @@ export default function History() {
                                   }
                                 }
                                 if (
-                                  ci &&
+                                  ci !== null &&
                                   typeof ci === "object" &&
-                                  "low" in ci &&
-                                  "high" in ci
+                                  "low" in (ci as any) &&
+                                  "high" in (ci as any)
                                 ) {
                                   const obj = ci as {
                                     low: number;

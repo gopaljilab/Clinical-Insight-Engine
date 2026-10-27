@@ -66,18 +66,37 @@ export class ApiClient {
   }
 
   /**
+   * Retries `fn` up to `retries` times on transient server errors (502/503)
+   * or network failures, with exponential back-off.
+   */
+  private static async withRetry<T>(fn: () => Promise<T>, retries = 2, delayMs = 500): Promise<T> {
+    try {
+      return await fn();
+    } catch (err: any) {
+      const isTransient = !err?.status || err?.status === 502 || err?.status === 503;
+      if (retries > 0 && isTransient) {
+        await new Promise((r) => setTimeout(r, delayMs));
+        return ApiClient.withRetry(fn, retries - 1, delayMs * 2);
+      }
+      throw err;
+    }
+  }
+
+  /**
      * Get.
      * @param url - The url parameter.
      * @param options - The options parameter.
      * @returns The result of the operation.
      */
     static async get<T = unknown>(url: string, options?: RequestInit): Promise<T> {
-    const res = await fetch(resolveUrl(url), {
-      method: "GET",
-      credentials: "include",
-      ...options,
+    return ApiClient.withRetry(async () => {
+      const res = await fetch(resolveUrl(url), {
+        method: "GET",
+        credentials: "include",
+        ...options,
+      });
+      return this.handleResponse<T>(res);
     });
-    return this.handleResponse<T>(res);
   }
 
   /**

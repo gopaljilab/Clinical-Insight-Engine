@@ -11,11 +11,15 @@ import Landing from "./pages/Landing";
 import Dashboard from "./pages/Dashboard";
 import History from "./pages/History";
 import Analytics from "./pages/Analytics";
-import ImportData from "./pages/ImportData";
 import AdminDashboard from "./pages/AdminDashboard";
-import ModelMonitoring from "./pages/ModelMonitoring";
 import ProgressTracking from "./pages/ProgressTracking";
-import CounterfactualAnalysis from "./pages/CounterfactualAnalysis";
+import Settings from "./pages/Settings";
+import RoleRouter from "./pages/RoleRouter";
+
+const ImportData = React.lazy(() => import("./pages/ImportData"));
+const ModelMonitoring = React.lazy(() => import("./pages/ModelMonitoring"));
+const CounterfactualAnalysis = React.lazy(() => import("./pages/CounterfactualAnalysis"));
+const CohortDiscovery = React.lazy(() => import("./pages/CohortDiscovery"));
 
 import LoginPage from "./pages/LoginPage";
 import ForgotPassword from "./pages/ForgotPassword";
@@ -27,7 +31,15 @@ import PatientLogin from "./pages/PatientLogin";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { LoadingScreen } from "./components/LoadingScreen";
 import { fetchCsrfToken } from "./lib/apiClient";
+import { ThemeProvider } from "./components/ThemeProvider";
+import { Loader2 } from "lucide-react";
 import "./i18n";
+
+const LazyFallback = (
+  <div className="flex items-center justify-center h-64">
+    <Loader2 className="animate-spin w-8 h-8 text-primary" />
+  </div>
+);
 
 function Router() {
   return (
@@ -45,7 +57,9 @@ function Router() {
       </Route>
       <Route path="/import">
         <ProtectedRoute>
-          <ImportData />
+          <Suspense fallback={LazyFallback}>
+            <ImportData />
+          </Suspense>
         </ProtectedRoute>
       </Route>
       <Route path="/history">
@@ -60,7 +74,9 @@ function Router() {
       </Route>
       <Route path="/admin/model-monitoring">
         <ProtectedRoute requireAdmin>
-          <ModelMonitoring />
+          <Suspense fallback={LazyFallback}>
+            <ModelMonitoring />
+          </Suspense>
         </ProtectedRoute>
       </Route>
       <Route path="/progress">
@@ -70,7 +86,23 @@ function Router() {
       </Route>
       <Route path="/counterfactual-analysis">
         <ProtectedRoute>
-          <CounterfactualAnalysis />
+          <Suspense fallback={LazyFallback}>
+            <CounterfactualAnalysis />
+          </Suspense>
+        </ProtectedRoute>
+      </Route>
+      <Route path="/cohort-discovery">
+        <ProtectedRoute>
+          <Suspense fallback={LazyFallback}>
+            <CohortDiscovery />
+          </Suspense>
+        </ProtectedRoute>
+      </Route>
+      <Route path="/cohort">
+        <ProtectedRoute>
+          <Suspense fallback={LazyFallback}>
+            <CohortDiscovery />
+          </Suspense>
         </ProtectedRoute>
       </Route>
       <Route path="/settings">

@@ -14,6 +14,7 @@ import { formatReadableDate } from "@/utils/dateFormat";
 import { EmptyState } from "@/components/EmptyState";
 import { useTranslation } from "react-i18next";
 import { ApiClient } from "@/lib/apiClient";
+import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 
 interface PatientUser {
   id: string;

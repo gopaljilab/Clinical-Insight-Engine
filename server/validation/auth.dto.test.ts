@@ -59,6 +59,24 @@ describe("registerDTOSchema", () => {
     ).toThrow();
   });
 
+  it("rejects password without uppercase letter", () => {
+    expect(() =>
+      registerDTOSchema.parse({ ...validPayload, password: "securepass123!" })
+    ).toThrow();
+  });
+
+  it("rejects password without lowercase letter", () => {
+    expect(() =>
+      registerDTOSchema.parse({ ...validPayload, password: "SECUREPASS123!" })
+    ).toThrow();
+  });
+
+  it("rejects password without digit", () => {
+    expect(() =>
+      registerDTOSchema.parse({ ...validPayload, password: "SecurePassWord!" })
+    ).toThrow();
+  });
+
   it("rejects empty licenseNumber", () => {
     expect(() =>
       registerDTOSchema.parse({ ...validPayload, licenseNumber: "" })

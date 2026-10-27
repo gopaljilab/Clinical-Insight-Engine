@@ -63,6 +63,8 @@ export const insertAssessmentSchema = z.object({
   bmi: z.number().min(10).max(60),
   hba1cLevel: z.number().min(3).max(15),
   bloodGlucoseLevel: z.number().min(50).max(400),
+  insulin: z.number().nullable().optional(),
+  skinThickness: z.number().nullable().optional(),
   createdBy: z.string().email().optional(),
   clinicalNote: z.string().optional().nullable(),
   explainableInsights: z

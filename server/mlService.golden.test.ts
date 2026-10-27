@@ -24,17 +24,18 @@ describe("calculateClinicalFallback golden scenarios", () => {
       age: 48,
       bmi: 23.2,
       hba1cLevel: 5.9,
-      bloodGlucoseLevel: 91,
+      bloodGlucoseLevel: 105,
       hypertension: false,
       heartDisease: false,
     });
 
     expect(prediction.riskCategory).toBe("MODERATE");
-    expect(prediction.riskScore).toBe(30);
+    expect(prediction.riskScore).toBe(38);
     expect(prediction.factors.map((factor: { name: string }) => factor.name)).toEqual(
       expect.arrayContaining([
         "Age > 45",
         "Prediabetic HbA1c",
+        "Elevated Fasting Glucose",
       ]),
     );
   });
@@ -50,8 +51,24 @@ describe("calculateClinicalFallback golden scenarios", () => {
     });
 
     expect(prediction.riskCategory).toBe("HIGH");
-    expect(prediction.riskScore).toBe(99);
+    expect(prediction.riskScore).toBe(100);
     expect(prediction.clinicianAdvice[0]).toContain("High risk");
-    expect(prediction.confidenceInterval).toBe("94% - 99%");
+    expect(prediction.confidenceInterval).toBe("95% - 100%");
+  });
+
+  it("scores smoking (current) correctly (+8 points)", () => {
+    const prediction = calculateClinicalFallback({
+      age: 30,
+      bmi: 22,
+      hba1cLevel: 5.0,
+      bloodGlucoseLevel: 90,
+      smokingHistory: "current",
+    });
+
+    expect(prediction.riskScore).toBe(8);
+    expect(prediction.riskCategory).toBe("LOW");
+    expect(prediction.factors).toContainEqual(
+      expect.objectContaining({ name: "Current Smoker" }),
+    );
   });
 });

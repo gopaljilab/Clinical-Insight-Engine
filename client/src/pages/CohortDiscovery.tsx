@@ -245,15 +245,15 @@ export default function CohortDiscovery() {
               Retry
             </button>
           </div>
-        ) : !data || data.total === 0 ? (
+        ) : !queryString || !data || data.total === 0 ? (
           <div className="space-y-4">
             <div className="flex items-center justify-between">
               <h2 className="text-xl font-bold text-foreground">Results</h2>
             </div>
             <EmptyState
               icon={BarChart3}
-              title={activeFilterCount === 0 ? "Apply filters to begin" : "No matching patients"}
-              description={activeFilterCount === 0 ? "Use the filters above to define a cohort and click Apply." : "No assessments match the current filter criteria. Try broadening your filters."}
+              title={!queryString || activeFilterCount === 0 ? "Apply filters to begin" : "No matching patients"}
+              description={!queryString || activeFilterCount === 0 ? "Apply filters above to explore your patient cohort." : "No assessments match the current filter criteria. Try broadening your filters."}
             />
           </div>
         ) : (

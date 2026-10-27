@@ -4,6 +4,7 @@ import express, { type Request, Response, NextFunction, RequestHandler } from "e
 import cors from "cors";
 import helmet from "helmet";
 import session from "express-session";
+// @ts-ignore
 import cookieParser from "cookie-parser";
 import connectPgSimple from "connect-pg-simple";
 import rateLimit from "express-rate-limit";
@@ -120,7 +121,7 @@ app.use(
     cookie: {
       httpOnly: true,
       secure: process.env.NODE_ENV === "production",
-      sameSite: "lax",
+      sameSite: process.env.NODE_ENV === "production" ? "strict" : "lax",
       maxAge: 15 * 60 * 1000, // 15 minutes
     },
   })

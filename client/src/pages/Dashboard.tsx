@@ -16,9 +16,13 @@ import { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider } from "@/comp
 import { SmartFhirConnect } from "@/components/SmartFhirConnect";
 import { MedicalLoader } from "@/components/ui/medical-loader";
 import { useToast } from "@/hooks/use-toast";
-import { useToast } from "@/hooks/use-toast";
 import { useTranslation } from "react-i18next";
 import { ApiClient } from "@/lib/apiClient";
+import {
+  saveAssessmentDraft,
+  loadAssessmentDraft,
+  clearAssessmentDraft,
+} from "@/utils/assessmentDrafts";
 const formSchema = insertAssessmentSchema.pick({
   patientName: true,
   gender: true,
@@ -49,15 +53,15 @@ const formSchema = insertAssessmentSchema.pick({
 type AssessmentFormData = z.infer<typeof formSchema>;
 
 const inputClass =
-  "w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-gray-900 px-4 py-3 text-[#1E293B] dark:text-gray-100 placeholder-slate-400 dark:placeholder-slate-500 shadow-sm outline-none transition-all duration-200 focus:border-blue-600 dark:focus:border-blue-500 focus:ring-4 focus:ring-blue-600/20 dark:focus:ring-blue-500/20";
+  "w-full rounded-xl border border-border bg-background px-4 py-3 text-foreground placeholder-slate-400 dark:placeholder-slate-500 shadow-sm outline-none transition-all duration-200 focus:border-blue-600 dark:focus:border-blue-500 focus:ring-4 focus:ring-blue-600/20 dark:focus:ring-blue-500/20";
 
 const getInputClass = (hasError: boolean) =>
   `${inputClass} ${hasError ? "border-red-500 focus:border-red-500 focus:ring-red-100 ring-2 ring-red-500/20" : ""}`;
 
-const labelClass = "text-sm font-bold text-[#1E293B] dark:text-gray-100";
+const labelClass = "text-sm font-bold text-foreground";
 
 const sectionHeadingClass =
-  "flex items-center gap-2 border-b border-slate-100 dark:border-gray-800 pb-3 text-sm font-black uppercase tracking-[0.14em] text-slate-500 dark:text-slate-400";
+  "flex items-center gap-2 border-b border-border pb-3 text-sm font-black uppercase tracking-[0.14em] text-muted-foreground";
 
 // dashboardStats removed and calculated dynamically inside the component
 
@@ -83,6 +87,7 @@ export default function Dashboard() {
   const [preview, setPreview] = useState<AssessmentPreviewResponse | null>(null);
   const [previewPending, setPreviewPending] = useState(false);
   const [previewError, setPreviewError] = useState<string | null>(null);
+  const [draftRestored, setDraftRestored] = useState(false);
   const { mutate: createAssessment, isPending, error } = useCreateAssessment();
   const { toast } = useToast();
   const { t } = useTranslation();
@@ -90,18 +95,22 @@ export default function Dashboard() {
   const { data: assessmentsData } = useAssessments({ limit: 50 });
   const assessments = assessmentsData?.data ?? [];
 
+  const dashboardStats = useMemo(() => ({
+    total: assessments.length,
+    highRisk: assessments.filter(a => (a.riskCategory || "").toUpperCase() === "HIGH").length,
+    avgScore: assessments.length ? (assessments.reduce((s, a) => s + Number(a.riskScore), 0) / assessments.length).toFixed(1) : "0",
+  }), [assessments]);
+
   const stats = useMemo(() => {
-    const list = assessments ?? [];
-    const total = list.length;
-    const avgRisk = total > 0 ? list.reduce((sum, item) => sum + Number(item.riskScore), 0) / total : 0;
-    const highRisk = total > 0 ? (list.filter(item => (item.riskCategory || "").toUpperCase() === "HIGH").length / total) * 100 : 0;
+    const total = dashboardStats.total;
+    const highRiskPct = total > 0 ? ((dashboardStats.highRisk / total) * 100).toFixed(0) : "0";
 
     return [
       { label: "Total Assessments", value: String(total), icon: Activity },
-      { label: "Average Risk Score", value: `${avgRisk.toFixed(1)}%`, icon: TrendingUp },
-      { label: "High Risk Cases", value: `${highRisk.toFixed(0)}%`, icon: AlertCircle },
+      { label: "Average Risk Score", value: `${dashboardStats.avgScore}%`, icon: TrendingUp },
+      { label: "High Risk Cases", value: `${highRiskPct}%`, icon: AlertCircle },
     ];
-  }, [assessments]);
+  }, [dashboardStats]);
 
   const {
     register,
@@ -129,13 +138,14 @@ export default function Dashboard() {
     createAssessment(data, {
       onSuccess: (data) => {
         setResult(data);
-        localStorage.removeItem("clinical-insight-assessment-draft");
+        clearAssessmentDraft();
+        setDraftRestored(false);
         window.scrollTo({ top: 0, behavior: "smooth" });
       }
     });
   };
 
-  const watchedValues = watch() as FormData;
+  const watchedValues = watch() as AssessmentFormData;
   const isHypertension = watch("hypertension");
   const isHeartDisease = watch("heartDisease");
 
@@ -158,38 +168,22 @@ export default function Dashboard() {
     return { label: "High Risk", bg: "bg-rose-50 text-rose-700 border border-rose-100 dark:bg-rose-950/20 dark:text-rose-300 dark:border-rose-900/30" };
   }, [watchedValues.hba1cLevel]);
 
-  // Load draft from localStorage on mount — discard if older than 8 hours to limit
-  // how long PHI (patient name, vitals) persists on shared/public computers.
-  const DRAFT_TTL_MS = 8 * 60 * 60 * 1000;
+  // Load draft from localStorage on mount and populate form with reset(draft)
   useEffect(() => {
     try {
-      const raw = localStorage.getItem("clinical-insight-assessment-draft");
-      if (!raw) return;
-      localStorage.removeItem("clinical-insight-assessment-draft");
-      const saved = JSON.parse(raw);
-      if (!saved || typeof saved !== "object") return;
-      if (saved.expiresAt && Date.now() > saved.expiresAt) return;
-      const draft = saved.data ?? saved;
-      if (draft && typeof draft === "object") {
-        const allowedKeys = [
-          "patientName", "gender", "age", "hypertension", "heartDisease",
-          "smokingHistory", "bmi", "hba1cLevel", "bloodGlucoseLevel",
-        ];
-        Object.entries(draft).forEach(([k, v]) => {
-          if (!allowedKeys.includes(k)) return;
-          try {
-            setValue(k as keyof AssessmentFormData, v as any, { shouldDirty: true });
-          } catch (e) {}
-        });
+      const record = loadAssessmentDraft();
+      if (record?.data) {
+        reset(record.data as any);
+        setDraftRestored(true);
       }
-    } catch (e) {
+    } catch {
       toast({
         title: "Draft restore failed",
         description: "Could not restore your previous draft. The data may be corrupted.",
         variant: "destructive",
       });
     }
-  }, [setValue]);
+  }, [reset, toast]);
 
   useEffect(() => {
     if (!parsedForPreview.success || result) {
@@ -225,20 +219,26 @@ export default function Dashboard() {
     };
   }, [parsedForPreview, result]);
 
-  // Autosave draft on form changes with an 8-hour expiry timestamp so PHI
-  // does not persist indefinitely on shared or public computers.
+  // Autosave draft on form changes (debounced every 5 seconds)
   const formData = watch();
   useEffect(() => {
-    if (formData && (formData.patientName || formData.age || formData.bmi || formData.hba1cLevel || formData.bloodGlucoseLevel || formData.hypertension || formData.heartDisease)) {
+    if (result) return;
+    if (
+      formData &&
+      (formData.patientName ||
+        formData.age !== undefined ||
+        formData.bmi !== undefined ||
+        formData.hba1cLevel !== undefined ||
+        formData.bloodGlucoseLevel !== undefined ||
+        formData.hypertension ||
+        formData.heartDisease)
+    ) {
       const timer = setTimeout(() => {
-        localStorage.setItem(
-          "clinical-insight-assessment-draft",
-          JSON.stringify({ data: formData, expiresAt: Date.now() + DRAFT_TTL_MS }),
-        );
-      }, 500);
+        saveAssessmentDraft(formData as any);
+      }, 5000);
       return () => clearTimeout(timer);
     }
-  }, [formData, result, DRAFT_TTL_MS]);
+  }, [formData, result]);
 
   return (
     <ErrorBoundary>
@@ -251,7 +251,7 @@ export default function Dashboard() {
               <span className="h-2 w-2 rounded-full bg-emerald-400 shadow-[0_0_0_4px_rgba(52,211,153,0.18)]" />
               Clinical AI workspace
             </div>
-            <h1 className="text-3xl md:text-5xl font-black font-display text-[#1E293B] dark:text-gray-100 tracking-tight">New Assessment</h1>
+            <h1 className="text-3xl md:text-5xl font-black font-display text-foreground tracking-tight">New Assessment</h1>
             <p className="text-slate-500 dark:text-slate-400 mt-3 text-lg max-w-2xl leading-8">
               Enter patient details to run the preventive diabetes and cardiovascular risk model.
             </p>
@@ -292,11 +292,11 @@ export default function Dashboard() {
                   return (
                     <div
                       key={stat.label}
-                      className="rounded-2xl border border-slate-100 dark:border-gray-800 bg-white dark:bg-gray-900 p-4 shadow-sm shadow-slate-900/3 dark:shadow-gray-950/30 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md hover:shadow-blue-500">
+                      className="rounded-2xl border border-border bg-card p-4 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md hover:shadow-blue-500">
                       <div className="mb-3 flex h-9 w-9 items-center justify-center rounded-xl bg-blue-50 dark:bg-blue-950 text-blue-600 dark:text-blue-400">
                         <Icon className="h-5 w-5" />
                       </div>
-                      <p className="text-lg font-black text-[#1E293B] dark:text-gray-100">{stat.value}</p>
+                      <p className="text-lg font-black text-foreground">{stat.value}</p>
                       <p className="mt-1 text-xs font-bold uppercase tracking-[0.12em] text-slate-400 dark:text-slate-500">{stat.label}</p>
                     </div>
                   );
@@ -321,8 +321,25 @@ export default function Dashboard() {
             <form
               id="assessment-form"
               onSubmit={handleSubmit(onSubmit)}
-              className={`rounded-2xl border border-slate-100 dark:border-gray-800 bg-white dark:bg-gray-900 p-6 shadow-[0_4px_20px_-2px_rgba(0,0,0,0.03)] dark:shadow-[0_4px_20px_-2px_rgba(0,0,0,0.3)] transition-all duration-200 md:p-8 ${result ? "opacity-75 pointer-events-none" : ""}`}
+              className={`rounded-2xl border border-border bg-card p-6 shadow-[0_4px_20px_-2px_rgba(0,0,0,0.03)] dark:shadow-[0_4px_20px_-2px_rgba(0,0,0,0.3)] transition-all duration-200 md:p-8 ${result ? "opacity-75 pointer-events-none" : ""}`}
             >
+                {draftRestored && (
+                  <div className="mb-6 p-4 bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800 rounded-xl flex items-center justify-between text-blue-700 dark:text-blue-300">
+                    <div className="flex items-center gap-2 text-sm font-medium">
+                      <Info className="w-5 h-5 shrink-0" />
+                      <span>Draft restored from your last session</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setDraftRestored(false)}
+                      className="p-1 rounded-lg hover:bg-blue-100 dark:hover:bg-blue-900/50 text-blue-500 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-200 transition-colors"
+                      aria-label="Dismiss banner"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+                )}
+
                 {!!error && (
                   <div className="mb-6 p-4 bg-red-50 dark:bg-red-950/30 border border-red-100 dark:border-red-900 rounded-xl flex items-start gap-3 text-red-600 dark:text-red-400">
                     <AlertCircle className="w-5 h-5 shrink-0 mt-0.5" />
@@ -394,7 +411,7 @@ export default function Dashboard() {
                           {["Male", "Female"].map((g) => (
                             <label key={g} className="flex-1 cursor-pointer">
                               <input type="radio" value={g} {...register("gender")} className="peer sr-only" />
-                              <div className="text-center px-3 py-3 rounded-xl transition-all duration-200 font-bold text-sm text-slate-500 dark:text-slate-400 hover:text-blue-700 dark:hover:text-blue-400 peer-checked:bg-white dark:peer-checked:bg-gray-700 peer-checked:text-blue-700 dark:peer-checked:text-blue-400 peer-checked:shadow-sm">
+                              <div className="text-center px-3 py-3 rounded-xl transition-all duration-200 font-bold text-sm text-slate-500 dark:text-slate-400 hover:text-blue-700 dark:hover:text-blue-400 peer-checked:bg-card peer-checked:text-blue-700 dark:peer-checked:text-blue-400 peer-checked:shadow-sm">
                                 {g}
                               </div>
                             </label>
@@ -413,7 +430,7 @@ export default function Dashboard() {
                           {["never", "No Info", "current", "former"].map((smoking) => (
                             <label key={smoking} className="flex-1 cursor-pointer">
                               <input type="radio" value={smoking} {...register("smokingHistory")} className="peer sr-only" />
-                              <div className="text-center px-3 py-3 rounded-xl transition-all duration-200 font-bold text-sm text-slate-500 dark:text-slate-400 hover:text-blue-700 dark:hover:text-blue-400 peer-checked:bg-white dark:peer-checked:bg-gray-700 peer-checked:text-blue-700 dark:peer-checked:text-blue-400 peer-checked:shadow-sm">
+                              <div className="text-center px-3 py-3 rounded-xl transition-all duration-200 font-bold text-sm text-slate-500 dark:text-slate-400 hover:text-blue-700 dark:hover:text-blue-400 peer-checked:bg-card peer-checked:text-blue-700 dark:peer-checked:text-blue-400 peer-checked:shadow-sm">
                                 {smoking}
                               </div>
                             </label>
@@ -467,7 +484,7 @@ export default function Dashboard() {
                             aria-describedby="bmi-guidance"
                           />
                           {watchedValues.bmi && (
-                            <button type="button" onClick={() => setValue("bmi", undefined as any, { shouldValidate: true, shouldDirty: true })} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 transition-colors bg-white dark:bg-gray-900">
+                            <button type="button" onClick={() => setValue("bmi", undefined as any, { shouldValidate: true, shouldDirty: true })} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 transition-colors bg-background">
                               <X className="w-4 h-4" />
                             </button>
                           )}
@@ -518,7 +535,7 @@ export default function Dashboard() {
                             aria-describedby="hba1cLevel-guidance"
                           />
                           {watchedValues.hba1cLevel && (
-                            <button type="button" onClick={() => setValue("hba1cLevel", undefined as any, { shouldValidate: true, shouldDirty: true })} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 transition-colors bg-white dark:bg-gray-900">
+                            <button type="button" onClick={() => setValue("hba1cLevel", undefined as any, { shouldValidate: true, shouldDirty: true })} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 transition-colors bg-background">
                               <X className="w-4 h-4" />
                             </button>
                           )}
@@ -560,7 +577,7 @@ export default function Dashboard() {
                             aria-describedby="bloodGlucoseLevel-guidance"
                           />
                           {watchedValues.bloodGlucoseLevel && (
-                            <button type="button" onClick={() => setValue("bloodGlucoseLevel", undefined as any, { shouldValidate: true, shouldDirty: true })} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 transition-colors bg-white dark:bg-gray-900">
+                            <button type="button" onClick={() => setValue("bloodGlucoseLevel", undefined as any, { shouldValidate: true, shouldDirty: true })} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 transition-colors bg-background">
                               <X className="w-4 h-4" />
                             </button>
                           )}
@@ -584,7 +601,7 @@ export default function Dashboard() {
                             aria-label="Insulin level"
                           />
                           {watchedValues.insulin && (
-                            <button type="button" onClick={() => setValue("insulin", undefined as any, { shouldValidate: true, shouldDirty: true })} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 transition-colors bg-white dark:bg-gray-900">
+                            <button type="button" onClick={() => setValue("insulin", undefined as any, { shouldValidate: true, shouldDirty: true })} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 transition-colors bg-background">
                               <X className="w-4 h-4" />
                             </button>
                           )}
@@ -607,7 +624,7 @@ export default function Dashboard() {
                             aria-label="Skin thickness"
                           />
                           {watchedValues.skinThickness && (
-                            <button type="button" onClick={() => setValue("skinThickness", undefined as any, { shouldValidate: true, shouldDirty: true })} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 transition-colors bg-white dark:bg-gray-900">
+                            <button type="button" onClick={() => setValue("skinThickness", undefined as any, { shouldValidate: true, shouldDirty: true })} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 transition-colors bg-background">
                               <X className="w-4 h-4" />
                             </button>
                           )}
@@ -622,9 +639,9 @@ export default function Dashboard() {
                       <Activity className="w-5 h-5 text-blue-600" /> Medical History
                     </h3>
                     <div className="mt-4 space-y-4">
-                      <label className="flex items-center justify-between gap-4 p-4 rounded-2xl border border-slate-200 dark:border-gray-700 bg-white dark:bg-gray-900 cursor-pointer transition-all duration-200 hover:border-blue-200 dark:hover:border-blue-800 hover:shadow-sm">
+                      <label className="flex items-center justify-between gap-4 p-4 rounded-2xl border border-border bg-card cursor-pointer transition-all duration-200 hover:border-blue-200 dark:hover:border-blue-800 hover:shadow-sm">
                         <div>
-                          <p className="font-bold text-[#1E293B] dark:text-gray-100">Hypertension</p>
+                          <p className="font-bold text-foreground">Hypertension</p>
                           <p className="text-xs text-slate-500 dark:text-slate-400">Diagnosed high blood pressure</p>
                         </div>
                         <div className={`relative h-7 w-14 shrink-0 rounded-full transition-all duration-200 ${isHypertension ? "bg-blue-600 shadow-md shadow-blue-500/20" : "bg-slate-300 dark:bg-slate-600"}`}>
@@ -633,9 +650,9 @@ export default function Dashboard() {
                         </div>
                       </label>
 
-                      <label className="flex items-center justify-between gap-4 p-4 rounded-2xl border border-slate-200 dark:border-gray-700 bg-white dark:bg-gray-900 cursor-pointer transition-all duration-200 hover:border-blue-200 dark:hover:border-blue-800 hover:shadow-sm">
+                      <label className="flex items-center justify-between gap-4 p-4 rounded-2xl border border-border bg-card cursor-pointer transition-all duration-200 hover:border-blue-200 dark:hover:border-blue-800 hover:shadow-sm">
                         <div>
-                          <p className="font-bold text-[#1E293B] dark:text-gray-100">Heart Disease</p>
+                          <p className="font-bold text-foreground">Heart Disease</p>
                           <p className="text-xs text-slate-500 dark:text-slate-400">Prior cardiovascular conditions</p>
                         </div>
                         <div className={`relative h-7 w-14 shrink-0 rounded-full transition-all duration-200 ${isHeartDisease ? "bg-blue-600 shadow-md shadow-blue-500/20" : "bg-slate-300 dark:bg-slate-600"}`}>
@@ -658,16 +675,17 @@ export default function Dashboard() {
                     type="button"
                     onClick={() => {
                       reset();
-                      localStorage.removeItem("clinical-insight-assessment-draft");
+                      clearAssessmentDraft();
+                      setDraftRestored(false);
                     }}
-                    className="w-full md:w-auto px-8 py-4 rounded-xl font-bold text-lg border border-slate-200 dark:border-gray-700 text-slate-600 dark:text-slate-400 bg-white dark:bg-gray-900 hover:bg-slate-50 dark:hover:bg-gray-800 transition-all duration-200"
+                    className="w-full md:w-auto px-8 py-4 rounded-xl font-bold text-lg border border-border text-foreground bg-card hover:bg-accent transition-all duration-200"
                   >
                     Reset Form
                   </button>
                   <button
                     type="submit"
                     disabled={isPending || result !== null || Object.keys(errors).length > 0}
-                    className="w-full md:w-auto px-8 py-4 rounded-xl font-black text-lg border border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-400 bg-white dark:bg-gray-900 shadow-sm hover:bg-blue-50 dark:hover:bg-blue-950/30 disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-200 flex items-center justify-center gap-2"
+                    className="w-full md:w-auto px-8 py-4 rounded-xl font-black text-lg border border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-400 bg-card shadow-sm hover:bg-blue-50 dark:hover:bg-blue-950/30 disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-200 flex items-center justify-center gap-2"
                   >
                     {isPending ? (
                       <>
@@ -687,9 +705,9 @@ export default function Dashboard() {
 
             <aside className={`transition-all duration-500 ${(result || isPending) ? "lg:col-span-8" : "lg:col-span-2 lg:sticky lg:top-8"}`}>
               {isPending ? (
-                <div className="rounded-2xl border border-slate-100 bg-white p-8 shadow-sm shadow-slate-900/3 flex flex-col items-center justify-center min-h-[500px]" aria-live="polite">
+                <div className="rounded-2xl border border-border bg-card p-8 shadow-sm flex flex-col items-center justify-center min-h-[500px]" aria-live="polite">
                   <MedicalLoader type="heartbeat" size="xl" className="mb-6 text-blue-500" aria-hidden="true" />
-                  <h2 className="text-2xl font-black text-[#1E293B] mb-3">Analyzing Patient Data...</h2>
+                  <h2 className="text-2xl font-black text-foreground mb-3">Analyzing Patient Data...</h2>
                   <p className="text-slate-500 text-center max-w-md mb-10 text-lg">
                     Processing clinical indicators, computing vital correlations, and generating risk prediction.
                   </p>
@@ -714,9 +732,9 @@ export default function Dashboard() {
                   </div>
                 </div>
               ) : result ? (
-                <div className="rounded-2xl border border-slate-100 bg-white p-4 shadow-sm shadow-slate-900/3">
+                <div className="rounded-2xl border border-border bg-card p-4 shadow-sm">
                   <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between mb-4">
-                    <h2 className="text-xl font-black text-[#1E293B] dark:text-gray-100">Assessment Complete</h2>
+                    <h2 className="text-xl font-black text-foreground">Assessment Complete</h2>
                     <button onClick={() => setResult(null)} className="text-sm font-bold text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300 transition-colors">
                       Clear Result & Start Over
                     </button>
@@ -724,9 +742,9 @@ export default function Dashboard() {
                   <AssessmentResult assessment={result} />
                 </div>
               ) : (
-                <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-850 p-6 shadow-sm space-y-5">
+                <div className="rounded-2xl border border-border bg-card p-6 shadow-sm space-y-5">
                   <div className="flex items-center justify-between gap-3">
-                    <h3 className="text-lg font-black text-[#1E293B] dark:text-slate-100">Real-Time Risk Panel</h3>
+                    <h3 className="text-lg font-black text-foreground">Real-Time Risk Panel</h3>
                     <span className="text-xs font-bold uppercase tracking-[0.12em] text-slate-500">Auto updating</span>
                   </div>
 
@@ -815,7 +833,7 @@ export default function Dashboard() {
 
                       <div className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/40 p-5 text-center">
                         <p className="text-xs font-bold uppercase tracking-[0.12em] text-slate-500">Risk Score</p>
-                        <p className="mt-2 text-5xl font-black text-[#1E293B] dark:text-slate-100">{preview.riskScore.toFixed(1)}%</p>
+                        <p className="mt-2 text-5xl font-black text-foreground">{preview.riskScore.toFixed(1)}%</p>
                         <span className={`mt-3 inline-flex rounded-full border px-3 py-1 text-sm font-bold ${getRiskBadgeClass(preview.riskCategory)}`}>
                           {preview.riskCategory} Risk
                         </span>
@@ -826,9 +844,9 @@ export default function Dashboard() {
                         <div className="space-y-2">
                           {preview.factors.length > 0 ? (
                             preview.factors.slice(0, 3).map((factor) => (
-                              <div key={`${factor.name}-${factor.impact}`} className="rounded-xl border border-slate-200 dark:border-slate-700 p-3 bg-white dark:bg-slate-800/60">
+                              <div key={`${factor.name}-${factor.impact}`} className="rounded-xl border border-border p-3 bg-card">
                                 <div className="flex items-center justify-between gap-2">
-                                  <p className="font-bold text-sm text-[#1E293B] dark:text-slate-100">{factor.name}</p>
+                                  <p className="font-bold text-sm text-foreground">{factor.name}</p>
                                   <span
                                     className={`text-xs font-bold ${factor.impact === "positive" ? "text-red-600 dark:text-red-400" : "text-green-600 dark:text-green-400"}`}
                                   >

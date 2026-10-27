@@ -97,7 +97,7 @@ export function WhatIfRiskSimulator({ assessment, onComparisonFactors }: WhatIfR
       const response = await whatIfMutation.mutateAsync(buildInput(currentValues));
       setSimulationResult(response);
       if (onComparisonFactors) {
-        onComparisonFactors(response.factors ?? null);
+        onComparisonFactors((response.factors as any) ?? null);
       }
     } catch {
       // silent — individual field changes may fail gracefully
@@ -130,7 +130,7 @@ export function WhatIfRiskSimulator({ assessment, onComparisonFactors }: WhatIfR
       });
       setSimulationResult(response);
       if (onComparisonFactors) {
-        onComparisonFactors(response.factors ?? null);
+        onComparisonFactors((response.factors as any) ?? null);
       }
       toast({
         title: t("simulator.simulationComplete"),
@@ -175,7 +175,7 @@ export function WhatIfRiskSimulator({ assessment, onComparisonFactors }: WhatIfR
     const next = !showComparison;
     setShowComparison(next);
     if (onComparisonFactors) {
-      onComparisonFactors(next ? (simulationResult?.factors ?? null) : null);
+      onComparisonFactors(next ? (((simulationResult?.factors as any) ?? null)) : null);
     }
   };
 

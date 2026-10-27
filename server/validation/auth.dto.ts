@@ -3,7 +3,12 @@ import { z } from "zod";
 export const registerDTOSchema = z.object({
   fullName: z.string().trim().min(1, "Full name is required").max(255, "Full name must be 255 characters or less"),
   email: z.string().trim().email("Invalid email format.").toLowerCase(),
-  password: z.string().min(8, "Password must be at least 8 characters."),
+  password: z
+    .string()
+    .min(8, "Password must be at least 8 characters.")
+    .regex(/[A-Z]/, "Password must contain at least one uppercase letter")
+    .regex(/[a-z]/, "Password must contain at least one lowercase letter")
+    .regex(/\d/, "Password must contain at least one digit"),
   licenseNumber: z.string().trim().min(1, "Medical license number is required").max(100, "Medical license number must be 100 characters or less"),
 });
 

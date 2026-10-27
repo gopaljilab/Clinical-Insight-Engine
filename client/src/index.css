@@ -247,43 +247,6 @@
     font-family: "Outfit", sans-serif;
     font-weight: 600;
   }
-
-@media print {
-  body, html, main, .bg-card, .bg-secondary\/50 {
-    background: #ffffff !important;
-    background-color: #ffffff !important;
-    color: #0f172a !important;
-    padding: 0 !important;
-    margin: 0 !important;
-    box-shadow: none !important;
-  }
-
-  .print\:hidden {
-    display: none !important;
-  }
-
-  /* Ensure background colors print correctly on charts/badges */
-  * {
-    -webkit-print-color-adjust: exact !important;
-    print-color-adjust: exact !important;
-  }
-
-  aside, nav, button, footer {
-    display: none !important;
-  }
-
-  /* Hide the print/export buttons panel */
-  .flex.items-center.gap-2.justify-end {
-    display: none !important;
-  }
-
-  main {
-    margin: 0 !important;
-    padding: 1.5cm !important;
-    width: 100% !important;
-    max-width: 100% !important;
-  }
-}
 }
 
 @keyframes shimmer {
@@ -301,5 +264,32 @@
   }
   100% {
     stroke-dashoffset: 264;
+  }
+}
+
+@media print {
+  nav, aside, header, .pdf-hide-buttons, button, .no-print {
+    display: none !important;
+  }
+  body {
+    background: white !important;
+    color: black !important;
+    font-size: 12pt;
+  }
+  .bg-card, .bg-background {
+    background: white !important;
+    border: 1px solid #e2e8f0;
+  }
+  #assessment-result-wrapper {
+    box-shadow: none !important;
+    border: none !important;
+    page-break-inside: avoid;
+  }
+  .print\:hidden {
+    display: none !important;
+  }
+  * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
   }
 }

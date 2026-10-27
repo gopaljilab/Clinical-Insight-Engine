@@ -31,6 +31,9 @@ vi.mock("recharts", () => ({
   Line: () => null,
   CartesianGrid: () => null,
   Legend: () => null,
+  RadialBarChart: ({ children }: any) => <div data-testid="radial-bar-chart">{children}</div>,
+  RadialBar: () => null,
+  PolarAngleAxis: () => null,
 }));
 
 vi.mock("@/components/ui/tooltip", () => ({

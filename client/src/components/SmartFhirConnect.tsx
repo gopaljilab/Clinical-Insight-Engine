@@ -1,9 +1,15 @@
 import React, { useState, useEffect } from "react";
-import FHIR from "fhirclient";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 import { ApiClient } from "@/lib/apiClient";
 import { Loader2, Link as LinkIcon, Database } from "lucide-react";
+
+async function getFhirClient(): Promise<any> {
+  if (typeof window !== "undefined" && (window as any).FHIR) {
+    return (window as any).FHIR;
+  }
+  return null;
+}
 
 interface SmartFhirConnectProps {
   onDataLoaded: (data: any) => void;
@@ -18,8 +24,13 @@ export function SmartFhirConnect({ onDataLoaded }: SmartFhirConnectProps) {
     // Check if we are returning from an OAuth redirect
     if (window.location.search.includes("state=") || window.location.search.includes("code=")) {
       setIsLoading(true);
-      FHIR.oauth2
-        .ready()
+      getFhirClient().then((FHIR) => {
+        if (!FHIR?.oauth2) {
+          setIsLoading(false);
+          return;
+        }
+        FHIR.oauth2
+          .ready()
         .then(async (client) => {
           setIsConnected(true);
           toast({
@@ -55,7 +66,7 @@ export function SmartFhirConnect({ onDataLoaded }: SmartFhirConnectProps) {
           };
 
           // Send to backend for parsing
-          const response = await ApiClient.post("/api/fhir/parse", bundle);
+          const response = (await ApiClient.post("/api/fhir/parse", bundle)) as any;
           if (response.status === "success" && response.data) {
             onDataLoaded(response.data);
             toast({
@@ -79,17 +90,28 @@ export function SmartFhirConnect({ onDataLoaded }: SmartFhirConnectProps) {
         .finally(() => {
           setIsLoading(false);
         });
+      });
     }
   }, [onDataLoaded, toast]);
 
-  const handleConnect = () => {
+  const handleConnect = async () => {
     setIsLoading(true);
+    const FHIR = await getFhirClient();
+    if (!FHIR?.oauth2) {
+      toast({
+        title: "SMART on FHIR Unavailable",
+        description: "FHIR client library is not loaded in this environment.",
+        variant: "destructive",
+      });
+      setIsLoading(false);
+      return;
+    }
     FHIR.oauth2.authorize({
       clientId: "clinical-insight-engine-app",
       scope: "patient/*.read launch/patient openid fhirUser",
       iss: "https://launch.smarthealthit.org/v/r4/fhir",
       redirectUri: window.location.origin + window.location.pathname,
-    }).catch(error => {
+    }).catch((error: any) => {
       console.error(error);
       toast({
         title: "Launch Error",

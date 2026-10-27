@@ -4,7 +4,9 @@ import { getAssessmentQueue } from "../queue";
 import { z } from "zod";
 import { api } from "@shared/routes";
 import { storage } from "../storage";
-import { MLService, isPythonAvailable, calculateClinicalFallback, type PredictionResult } from "../services/mlService";
+import sanitizeHtml from "sanitize-html";
+import { MLService, isPythonAvailable, type PredictionResult } from "../services/mlService";
+import { calculateClinicalFallback } from "../services/clinicalFallback";
 import { generateRecommendations } from "../services/recommendation-engine";
 import { sanitizeDatabaseError, analyzeSearchInput, logSecurityEvent } from "../security/sqlProtection";
 import { searchQuerySchema, assessmentsQuerySchema, cohortQuerySchema } from "../validation/searchValidation";
@@ -202,6 +204,8 @@ export const createAssessment = async (req: Request, res: Response) => {
   let requestFingerprint: string | undefined;
   try {
     const input = req.body;
+    const safePatientName = sanitizeHtml(input.patientName, { allowedTags: [], allowedAttributes: {} }).trim();
+    input.patientName = safePatientName;
     const requestId = (req as any).id as string | undefined;
 
     requestFingerprint = MLService.generateRequestFingerprint(input, userId);
@@ -372,6 +376,7 @@ export const getAssessments = async (req: Request, res: Response) => {
       createdBy: userEmail,
     });
 
+    res.setHeader("Cache-Control", "private, max-age=30, must-revalidate");
     res.json(result);
   } catch (err) {
     logger.error({ err }, "Fetch assessments error:");

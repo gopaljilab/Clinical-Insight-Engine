@@ -1,6 +1,6 @@
 import React, { useMemo, useState, useEffect } from "react";
 import { type AssessmentResponse } from "@shared/routes";
-import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, ReferenceLine, Cell, LineChart, Line, CartesianGrid, Legend } from "recharts";
+import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, ReferenceLine, Cell, LineChart, Line, CartesianGrid, Legend, RadialBarChart, RadialBar, PolarAngleAxis } from "recharts";
 import { AlertCircle, FileText, CheckCircle2, TrendingUp, TrendingDown, Info, HeartPulse, Activity, UserCircle, Stethoscope, Eye, Share2, Loader2, Printer, Download, MonitorPlay, Pencil, X, Save, Calendar } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { motion, AnimatePresence } from "framer-motion";
@@ -157,7 +157,7 @@ export function AssessmentResult({ assessment }: AssessmentResultProps) {
   const timelineData = useMemo(() => {
     return patientHistory.map(a => {
       // Extract interventions from clinicianAdvice or patientAdvice if it's the current one, else standard
-      const interventions = a.prediction?.clinicianAdvice ?? [];
+      const interventions = (a as any).prediction?.clinicianAdvice ?? [];
       const hasIntervention = interventions.length > 0;
       return {
         date: new Date(a.createdAt!).toLocaleDateString(),
@@ -372,9 +372,42 @@ export function AssessmentResult({ assessment }: AssessmentResultProps) {
                   {t("patientResult.plainLanguage")}
                 </div>
                 <h2 className="text-xl sm:text-2xl font-bold text-foreground">{t("patientResult.yourHealthAssessment")}</h2>
-                <div className={cn("inline-flex flex-col items-center justify-center w-36 h-36 sm:w-48 sm:h-48 rounded-full border-8 shadow-inner", getRiskColor(assessment.riskCategory))}>
-                  <span className="text-sm font-bold uppercase tracking-widest opacity-80 mb-1">{t("patientResult.riskLevel")}</span>
-                  <span className="text-3xl sm:text-4xl font-display font-black">{assessment.riskCategory}</span>
+                <div className="flex flex-col items-center gap-2">
+                  <div className="relative w-44 h-44 sm:w-56 sm:h-56 flex items-center justify-center">
+                    <RadialBarChart
+                      width={224}
+                      height={224}
+                      cx={112}
+                      cy={112}
+                      innerRadius={72}
+                      outerRadius={100}
+                      data={[{ value: Number(riskScore) }]}
+                      startAngle={210}
+                      endAngle={-30}
+                    >
+                      <PolarAngleAxis type="number" domain={[0, 100]} angleAxisId={0} tick={false} />
+                      <RadialBar
+                        dataKey="value"
+                        cornerRadius={8}
+                        background={{ fill: 'hsl(var(--muted))' }}
+                        fill={
+                          (assessment?.riskCategory ?? '').toUpperCase() === 'HIGH' ? '#ef4444'
+                          : (assessment?.riskCategory ?? '').toUpperCase() === 'MODERATE' ? '#f59e0b'
+                          : '#22c55e'
+                        }
+                        angleAxisId={0}
+                      />
+                    </RadialBarChart>
+                    <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
+                      <span className="text-xs font-bold uppercase tracking-widest text-muted-foreground">{t("patientResult.riskLevel")}</span>
+                      <span className={cn("text-3xl sm:text-4xl font-black", (assessment?.riskCategory ?? '').toUpperCase() === 'HIGH' ? 'text-red-500' : (assessment?.riskCategory ?? '').toUpperCase() === 'MODERATE' ? 'text-amber-500' : 'text-green-500')}>
+                        {riskScore}%
+                      </span>
+                      <span className={cn("text-sm font-bold uppercase tracking-wide", (assessment?.riskCategory ?? '').toUpperCase() === 'HIGH' ? 'text-red-500' : (assessment?.riskCategory ?? '').toUpperCase() === 'MODERATE' ? 'text-amber-500' : 'text-green-500')}>
+                        {assessment?.riskCategory ?? 'Unknown'}
+                      </span>
+                    </div>
+                  </div>
                 </div>
                 <p className="text-muted-foreground text-lg">
                   {t("patientResult.basedOnInfo")}<strong>{assessment?.riskCategory?.toLowerCase() ?? "unknown"}</strong>.

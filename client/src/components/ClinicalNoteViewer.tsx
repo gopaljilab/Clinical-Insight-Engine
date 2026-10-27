@@ -3,6 +3,8 @@ import { useState, useRef, useEffect } from "react";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { FileText, ShieldAlert, Sparkles, HelpCircle } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { clinicalTerminology } from "@/lib/clinicalTerminology";
+import { MedicalTermTooltip } from "@/components/MedicalTermTooltip";
 
 export interface ExplainableInsight {
   insight: string;

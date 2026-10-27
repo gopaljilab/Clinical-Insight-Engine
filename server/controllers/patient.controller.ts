@@ -62,12 +62,10 @@ export const registerPatient = async (req: Request, res: Response) => {
       patientName: body.patientName,
       email: body.email,
       passwordHash,
-      // patient_users.phone exists in DB schema but older repo typing may not include it
       phone: ((body as any).phone ?? null) as any,
       isActive: true,
-
       emailVerified: false,
-    });
+    } as any);
 
     // Generate and store OTP
     const otp = randomInt(100000, 999999).toString();
