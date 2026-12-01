@@ -1,6 +1,12 @@
 import passport from "passport";
 import { Strategy as OAuth2Strategy } from "passport-oauth2";
-
+import { Router, type Request, type Response } from "express";
+import crypto from "crypto";
+import bcrypt from "bcrypt";
+import { eq } from "drizzle-orm";
+import { users } from "@shared/schema";
+import { getDb } from "../db";
+import { logger } from "../logger";
 
 const OAUTH2_AUTH_URL = process.env.OAUTH2_AUTH_URL;
 const OAUTH2_TOKEN_URL = process.env.OAUTH2_TOKEN_URL;
@@ -30,26 +36,35 @@ if (
         // share the same account and see all other users' patient records.
         // Implement a real DB lookup (e.g. by profile.emails[0].value) before enabling.
         return (cb as any)(new Error("OAuth2 authentication is not yet configured for this application."));
-      }
-    )
+      },
+    ),
   );
 }
-
-import { Router, type Request, type Response } from "express";
-import crypto from "crypto";
-import bcrypt from "bcrypt";
-import { getDb } from "../db";
-import { logger } from "../logger";
-import { users } from "@shared/schema";
-import { eq } from "drizzle-orm";
 
 const GOOGLE_AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth";
 const GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token";
 const GOOGLE_USERINFO_URL = "https://www.googleapis.com/oauth2/v2/userinfo";
 
-const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID;
-const GOOGLE_CLIENT_SECRET = process.env.GOOGLE_CLIENT_SECRET;
-const APP_URL = process.env.APP_URL || "http://localhost:5173";
+function getGoogleCredentials() {
+  const clientId = process.env.GOOGLE_CLIENT_ID?.trim();
+  const clientSecret = process.env.GOOGLE_CLIENT_SECRET?.trim();
+  return clientId && clientSecret ? { clientId, clientSecret } : null;
+}
+
+function getAppOrigin(req: Request): string {
+  const configured = process.env.APP_URL?.trim().replace(/\/+$/, "");
+  if (configured) {
+    return configured;
+  }
+  return `${req.protocol}://${req.get("host")}`;
+}
+
+function getGoogleRedirectUri(req: Request): string {
+  return (
+    process.env.GOOGLE_REDIRECT_URI?.trim() ||
+    `${req.protocol}://${req.get("host")}/api/auth/oauth2/google/callback`
+  );
+}
 
 /**
  * Generates a cryptographically random state string for CSRF protection.
@@ -61,13 +76,18 @@ function generateState(): string {
 /**
  * Exchanges an authorization code for access and ID tokens from Google.
  */
-async function exchangeCodeForTokens(code: string, redirectUri: string) {
+async function exchangeCodeForTokens(
+  code: string,
+  redirectUri: string,
+  clientId: string,
+  clientSecret: string,
+) {
   const body = new URLSearchParams({
     grant_type: "authorization_code",
     code,
     redirect_uri: redirectUri,
-    client_id: GOOGLE_CLIENT_ID!,
-    client_secret: GOOGLE_CLIENT_SECRET!,
+    client_id: clientId,
+    client_secret: clientSecret,
   });
 
   const response = await fetch(GOOGLE_TOKEN_URL, {
@@ -123,13 +143,29 @@ async function upsertLocalUser(profile: {
   name: string;
 }) {
   const db = getDb();
+  const normalizedEmail = profile.email.trim().toLowerCase();
   const [existingUser] = await db
     .select()
     .from(users)
-    .where(eq(users.email, profile.email))
+    .where(eq(users.email, normalizedEmail))
     .limit(1);
 
   if (existingUser) {
+    if (existingUser.isActive === false) {
+      throw Object.assign(new Error("Account has been deactivated."), { statusCode: 403 });
+    }
+    if (!existingUser.emailVerified && profile.verified_email) {
+      const [verifiedUser] = await db
+        .update(users)
+        .set({
+          emailVerified: true,
+          emailVerifiedAt: new Date(),
+          updatedAt: new Date(),
+        })
+        .where(eq(users.id, existingUser.id))
+        .returning();
+      return verifiedUser ?? { ...existingUser, emailVerified: true };
+    }
     return existingUser;
   }
 
@@ -142,8 +178,8 @@ async function upsertLocalUser(profile: {
   const [newUser] = await db
     .insert(users)
     .values({
-      fullName: profile.name,
-      email: profile.email,
+      fullName: profile.name?.trim() || normalizedEmail.split("@")[0],
+      email: normalizedEmail,
       medicalLicenseNumber: placeholderLicense,
       passwordHash,
       emailVerified: true,
@@ -161,39 +197,40 @@ async function upsertLocalUser(profile: {
 export function createOAuth2Router(): Router {
   const router = Router();
 
-  // If credentials aren't configured, the route returns a 503 so the
-  // frontend can show a disabled state.
-  if (!GOOGLE_CLIENT_ID || !GOOGLE_CLIENT_SECRET) {
-    router.use("/google", (_req: Request, res: Response) => {
-      res.status(503).json({
-        error: "Google OAuth is not configured on this server.",
-      });
-    });
-    return router;
-  }
-
   /**
    * GET /api/auth/oauth2/google
    * Redirects the user to the Google consent screen.
    */
   router.get("/google", (req: Request, res: Response) => {
+    const creds = getGoogleCredentials();
+    if (!creds) {
+      return res.status(503).json({
+        error: "Google OAuth is not configured on this server.",
+      });
+    }
+
     const state = generateState();
     req.session.oauthState = {
       value: state,
       createdAt: Date.now(),
     };
 
-    const redirectUri = `${req.protocol}://${req.get("host")}/api/auth/oauth2/google/callback`;
-
+    const redirectUri = getGoogleRedirectUri(req);
     const params = new URLSearchParams({
-      client_id: GOOGLE_CLIENT_ID!,
+      client_id: creds.clientId,
       redirect_uri: redirectUri,
       response_type: "code",
       scope: "openid email profile",
       state,
     });
 
-    res.redirect(`${GOOGLE_AUTH_URL}?${params.toString()}`);
+    req.session.save((saveErr) => {
+      if (saveErr) {
+        logger.error({ err: saveErr }, "Failed to save OAuth state to session");
+        return res.status(500).json({ message: "Failed to initiate Google authentication." });
+      }
+      return res.redirect(`${GOOGLE_AUTH_URL}?${params.toString()}`);
+    });
   });
 
   /**
@@ -202,6 +239,20 @@ export function createOAuth2Router(): Router {
    * establishes a session, records the login audit, and redirects to the app.
    */
   router.get("/google/callback", async (req: Request, res: Response) => {
+    const creds = getGoogleCredentials();
+    if (!creds) {
+      return res.status(503).json({
+        error: "Google OAuth is not configured on this server.",
+      });
+    }
+
+    if (req.query.error) {
+      const appOrigin = getAppOrigin(req);
+      return res.redirect(
+        `${appOrigin}/login?error=${encodeURIComponent(String(req.query.error))}`,
+      );
+    }
+
     const { code, state } = req.query;
 
     // State CSRF validation
@@ -224,11 +275,17 @@ export function createOAuth2Router(): Router {
         .json({ message: "Missing authorization code from Google." });
     }
 
-    const redirectUri = `${req.protocol}://${req.get("host")}/api/auth/oauth2/google/callback`;
+    const redirectUri = getGoogleRedirectUri(req);
+    const appOrigin = getAppOrigin(req);
 
     try {
       // 1. Exchange authorization code for tokens
-      const tokenData = await exchangeCodeForTokens(code, redirectUri);
+      const tokenData = await exchangeCodeForTokens(
+        code,
+        redirectUri,
+        creds.clientId,
+        creds.clientSecret,
+      );
       const accessToken = tokenData.access_token;
 
       // 2. Fetch user profile from Google
@@ -249,12 +306,14 @@ export function createOAuth2Router(): Router {
           return res.status(500).json({ message: "Failed to establish session." });
         }
 
+        const isVerified = Boolean(user.emailVerified);
         req.session.user = {
           id: user.id,
           email: user.email,
           name: user.fullName,
           role: user.role ?? "provider",
-          emailVerified: user.emailVerified ?? false,
+          emailVerified: isVerified,
+          verified: isVerified,
         };
 
         req.session.save((saveErr) => {
@@ -263,25 +322,28 @@ export function createOAuth2Router(): Router {
           }
 
           // Record login audit (best-effort)
-          try {
-            import("../storage").then(({ storage }) => {
+          import("../storage")
+            .then(({ storage }) =>
               storage.recordLoginAudit({
                 userId: user.id,
                 ipAddress: req.ip,
                 userAgent: req.headers["user-agent"],
                 loginStatus: "oauth_google",
-              });
+              }),
+            )
+            .catch((auditErr) => {
+              logger.warn({ err: auditErr }, "Failed to record Google OAuth login audit");
             });
-          } catch (_auditErr) {
-            // Non-fatal
-          }
 
-          res.redirect(APP_URL);
+          return res.redirect(`${appOrigin}/dashboard`);
         });
       });
     } catch (err: any) {
+      if (err?.statusCode === 403) {
+        return res.status(403).json({ message: err.message });
+      }
       logger.error({ err }, "OAuth callback error");
-      res.status(500).json({
+      return res.status(500).json({
         message: "OAuth2 authentication failed. Please try again.",
       });
     }

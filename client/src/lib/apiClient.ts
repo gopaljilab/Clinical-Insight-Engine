@@ -24,7 +24,7 @@ export function getCsrfToken(): string | null {
  * with a separate backend origin or behind a reverse proxy with a path prefix.
  * Falls back to the relative path when VITE_API_BASE is not set (local dev).
  */
-function resolveUrl(path: string): string {
+export function resolveUrl(path: string): string {
   const base = (import.meta.env.VITE_API_BASE as string | undefined)?.replace(/\/+$/, "") ?? "";
   return base ? `${base}${path}` : path;
 }

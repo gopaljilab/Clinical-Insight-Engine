@@ -9,6 +9,7 @@ import { logger } from "./logger";
 import { validateDTO } from "./middleware/validateDTO";
 import { registerDTOSchema, loginDTOSchema, forgotPasswordDTOSchema, resetPasswordDTOSchema, verifyEmailDTOSchema, verifyOtpDTOSchema } from "./validation/auth.dto";
 import { AuthRepository } from "./repositories/auth.repository";
+import { createOAuth2Router } from "./auth/oauth2";
 import { getDb } from "./db";
 import { and, eq, gte } from "drizzle-orm";
 import { users, emailVerificationTokens } from "@shared/schema";
@@ -750,6 +751,8 @@ out
     const token = issueToken(user.id, user.email, "provider");
     res.json({ token });
   });
+
+  router.use("/oauth2", createOAuth2Router());
 
   return router;
 }
