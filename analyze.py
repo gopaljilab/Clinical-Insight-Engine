@@ -354,8 +354,10 @@ def train_and_evaluate():
         return None
 
     clinical_cols = ['bmi', 'HbA1c_level', 'blood_glucose_level', 'insulin', 'skin_thickness']
+    thresholds = {'bmi': 10, 'HbA1c_level': 3, 'blood_glucose_level': 50, 'insulin': 0, 'skin_thickness': 0}
     for col in clinical_cols:
-        thresholds = {'bmi': 10, 'HbA1c_level': 3, 'blood_glucose_level': 50, 'insulin': 0, 'skin_thickness': 0}
+        if col not in df.columns:
+            continue
         invalid_mask = (df[col] < thresholds.get(col, 0)) | (df[col].isna())
         if invalid_mask.any():
             df.loc[invalid_mask, col] = df[col].median()
@@ -367,6 +369,7 @@ def train_and_evaluate():
     df = pd.concat([df, smoking_dummies], axis=1)
 
     features = ['age', 'hypertension', 'heart_disease', 'bmi', 'HbA1c_level', 'blood_glucose_level', 'insulin', 'skin_thickness', 'gender_Male'] + list(smoking_dummies.columns)
+    features = [f for f in features if f in df.columns]
 
     X = df[features].values
     y = df['diabetes'].values

@@ -3,6 +3,7 @@ import type { Server as HttpServer } from "http";
 import type { IncomingMessage } from "http";
 import { logger } from "../logger";
 import { type AssessmentNote } from "@shared/schema";
+import { registerSocketUpgrade } from "./upgradeRouter";
 
 interface NotesWSClient {
   ws: WebSocket;
@@ -13,7 +14,8 @@ const clients = new Map<number, NotesWSClient[]>();
 let wss: WebSocketServer | null = null;
 
 export function initNotesSocket(httpServer: HttpServer): void {
-  wss = new WebSocketServer({ server: httpServer, path: "/ws/notes" });
+  wss = new WebSocketServer({ noServer: true });
+  registerSocketUpgrade(httpServer, "/ws/notes", wss);
 
   wss.on("connection", (ws: WebSocket, req: IncomingMessage) => {
     const url = new URL(req.url ?? "", `http://${req.headers.host}`);

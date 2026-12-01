@@ -20,6 +20,7 @@ import type { IncomingMessage } from "http";
 import { logger } from "../logger";
 import { verifyToken } from "../services/auth/tokenValidator";
 import { getAssessmentQueue } from "../queue";
+import { registerSocketUpgrade } from "./upgradeRouter";
 
 interface AuthenticatedRequest extends IncomingMessage {
   _wsUserId?: string;
@@ -119,7 +120,8 @@ async function verifyJobOwnership(
 }
 
 export function initAssessmentSocket(httpServer: HttpServer): void {
-  wss = new WebSocketServer({ server: httpServer, path: "/ws/assessments" });
+  wss = new WebSocketServer({ noServer: true });
+  registerSocketUpgrade(httpServer, "/ws/assessments", wss);
 
   wss.on("connection", async (ws: WebSocket, req: IncomingMessage) => {
     // --- Step 1: Authenticate ---

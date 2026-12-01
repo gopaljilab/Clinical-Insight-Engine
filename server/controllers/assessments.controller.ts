@@ -16,13 +16,11 @@ import { validateDTO } from "../middleware/validateDTO";
 import { getSafeServerErrorMessage } from "../security/errorSanitizer";
 import { existsSync } from "fs";
 import { execFile } from "child_process";
-import { fileURLToPath } from "url";
 import path from "path";
 import os from "os";
+import { resolveAnalyzePyPath } from "../utils/paths";
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-const analyzePyPath = path.resolve(__dirname, "..", "..", "analyze.py");
+const analyzePyPath = resolveAnalyzePyPath(import.meta?.url);
 
 function getPythonExecutable() {
   const candidates =

@@ -10,8 +10,8 @@ import { validateDTO } from "./middleware/validateDTO";
 import { registerDTOSchema, loginDTOSchema, forgotPasswordDTOSchema, resetPasswordDTOSchema, verifyEmailDTOSchema, verifyOtpDTOSchema } from "./validation/auth.dto";
 import { AuthRepository } from "./repositories/auth.repository";
 import { getDb } from "./db";
-import { and, eq, gte, sql } from "drizzle-orm";
-import { passwordResetTokens, users, emailVerificationTokens } from "@shared/schema";
+import { and, eq, gte } from "drizzle-orm";
+import { users, emailVerificationTokens } from "@shared/schema";
 
 const authRepository = new AuthRepository();
 
@@ -718,38 +718,10 @@ out
     const { token, newPassword } = req.body;
 
     try {
-      const db = getDb();
-
       const tokenHash = createHash("sha256").update(token).digest("hex");
       const passwordHash = hashPassword(newPassword);
 
-      await db.transaction(async (tx: any) => {
-        const [claimed] = await tx
-          .update(passwordResetTokens)
-          .set({ used: true })
-          .where(
-            and(
-              eq(passwordResetTokens.token, tokenHash),
-              eq(passwordResetTokens.used, false),
-              gte(passwordResetTokens.expiresAt, new Date()),
-            ),
-          )
-          .returning();
-
-        if (!claimed) {
-          throw Object.assign(new Error("Invalid or expired reset token."), { statusCode: 400 });
-        }
-
-        await tx.update(users).set({ passwordHash }).where(eq(users.id, claimed.userId));
-
-        try {
-          await tx.execute(sql`DELETE FROM "session" WHERE (sess->'user'->>'id') = ${claimed.userId}`);
-        } catch (sessErr) {
-          logger.error({ err: sessErr, userId: claimed.userId }, "Failed to clear user sessions upon password reset");
-        }
-      });
-
-      await authRepository.claimPasswordResetToken(token, passwordHash);
+      await authRepository.claimPasswordResetToken(tokenHash, passwordHash);
       return res.json({ success: true, message: "Password has been reset successfully." });
     } catch (err: any) {
       if (err.statusCode === 400) {

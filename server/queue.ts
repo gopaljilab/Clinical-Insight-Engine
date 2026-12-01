@@ -94,6 +94,16 @@ export async function verifyRedisConnection(): Promise<boolean> {
     return true;
   } catch (err) {
     logger.warn({ err }, "Redis unavailable — async assessment queue disabled");
+    if (redisConnectionInstance) {
+      try {
+        if (typeof redisConnectionInstance.disconnect === "function") {
+          redisConnectionInstance.disconnect(false);
+        }
+      } catch {
+        // Ignore cleanup errors when Redis is unreachable
+      }
+      redisConnectionInstance = null;
+    }
     queueAvailable = false;
     return false;
   }

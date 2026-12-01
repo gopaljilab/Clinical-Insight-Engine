@@ -20,6 +20,7 @@ export default defineConfig({
   // 💡 Explicitly declare your managed table names rather than using standard wildcards
   tablesFilter: [
     "assessments",
+    "assessment_notes",
     "users",
     "user_terms_acceptance",
     "login_audit_logs",

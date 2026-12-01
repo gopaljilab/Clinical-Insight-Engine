@@ -28,7 +28,6 @@ import { getAssessmentQueue, getPythonExecutable, getQueueMetrics, verifyRedisCo
 import { execFile } from "child_process";
 import path from "path";
 import { escapeCsvCell } from "./utils/csvSanitizer";
-import { fileURLToPath } from "url";
 import bcrypt from "bcrypt";
 import { api } from "@shared/routes";
 import { z } from "zod";
@@ -41,10 +40,9 @@ import { searchQuerySchema, assessmentExportQuerySchema } from "./validation/sea
 import { analyzeSearchInput, logSecurityEvent, sanitizeDatabaseError } from "./security/sqlProtection";
 import { canAccessPatientRecord } from "./services/authz/patient-access";
 import { logAccessAttempt } from "./security/access-audit";
+import { resolveAnalyzePyPath } from "./utils/paths";
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-const analyzePyPath = path.resolve(__dirname, "..", "analyze.py");
+const analyzePyPath = resolveAnalyzePyPath(import.meta?.url);
 
 function execFileAsync(file: string, args: string[], options: any): Promise<{ stdout: string; stderr: string }> {
   return new Promise((resolve, reject) => {

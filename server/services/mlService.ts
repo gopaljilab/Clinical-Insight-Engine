@@ -5,14 +5,12 @@ import { access } from "fs/promises";
 import { writeFile, unlink } from "fs/promises";
 import os from "os";
 import path from "path";
-import { fileURLToPath } from "url";
 import { logger } from "../logger";
 import readline from "readline";
+import { resolveAnalyzePyPath } from "../utils/paths";
 
-// ESM-compatible path resolution for analyze.py
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-const analyzePyPath = path.resolve(__dirname, "..", "..", "analyze.py");
+// ESM- and CJS-compatible path resolution for analyze.py
+const analyzePyPath = resolveAnalyzePyPath(import.meta?.url);
 
 interface QueuedEntry {
   execute: () => void;

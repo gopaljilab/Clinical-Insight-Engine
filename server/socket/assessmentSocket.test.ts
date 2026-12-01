@@ -15,6 +15,8 @@ vi.mock("ws", () => {
   return {
     WebSocketServer: vi.fn(() => ({
       on: mockOn,
+      handleUpgrade: vi.fn(),
+      emit: vi.fn(),
       close: vi.fn(),
     })),
     WebSocket: Object.assign(mockWebSocket, {
@@ -75,12 +77,12 @@ describe("assessmentSocket", () => {
   });
 
   describe("initAssessmentSocket", () => {
-    it("creates a WebSocketServer on the given httpServer", () => {
+    it("creates a WebSocketServer in noServer mode and attaches an upgrade handler", () => {
       initAssessmentSocket(mockHttpServer);
       expect(WebSocketServer).toHaveBeenCalledWith({
-        server: mockHttpServer,
-        path: "/ws/assessments",
+        noServer: true,
       });
+      expect(mockHttpServer.on).toHaveBeenCalledWith("upgrade", expect.any(Function));
     });
 
     it("registers a connection handler on the WebSocketServer", () => {
