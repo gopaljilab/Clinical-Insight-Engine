@@ -1,5 +1,11 @@
-import { z } from "zod";
+import { z } from "zod/v4";
 import { insertAssessmentSchema, assessments } from "./schema";
+
+// The database row is typed from Drizzle, so Zod cannot infer its OpenAPI shape.
+// Mark it as an object explicitly for the OpenAPI generator.
+const assessmentResponseSchema = z
+  .custom<typeof assessments.$inferSelect>()
+  .meta({ type: "object" });
 
 /** Allowed risk category values for search filtering. */
 export const RISK_CATEGORIES = ["LOW", "MODERATE", "HIGH"] as const;
@@ -25,7 +31,7 @@ export const api = {
       path: "/api/assessments" as const,
       input: insertAssessmentSchema,
       responses: {
-        201: z.custom<typeof assessments.$inferSelect>(),
+        201: assessmentResponseSchema,
         202: z.object({ jobId: z.string(), message: z.string() }),
         400: errorSchemas.validation,
         500: errorSchemas.internal,
@@ -37,7 +43,7 @@ export const api = {
       /** Query params: limit, cursor */
       responses: {
         200: z.object({
-          data: z.array(z.custom<typeof assessments.$inferSelect>()),
+          data: z.array(assessmentResponseSchema),
           nextCursor: z.number().nullable(),
           // Some UI components expect pagination metadata.
           // Backend may omit these; they are optional for type-safety.
@@ -54,7 +60,7 @@ export const api = {
       /** Query params: q, riskCategory, cursor, limit */
       responses: {
         200: z.object({
-          data: z.array(z.custom<typeof assessments.$inferSelect>()),
+          data: z.array(assessmentResponseSchema),
           nextCursor: z.number().nullable(),
           // Optional pagination metadata
           total: z.number().optional(),
@@ -69,7 +75,7 @@ export const api = {
       method: "GET" as const,
       path: "/api/assessments/:id" as const,
       responses: {
-        200: z.custom<typeof assessments.$inferSelect>(),
+        200: assessmentResponseSchema,
         400: errorSchemas.validation,
         404: errorSchemas.notFound,
         500: errorSchemas.internal,
@@ -88,12 +94,15 @@ export const api = {
               name: z.string(),
               impact: z.string(),
               description: z.string(),
+              logOdds: z.number().optional(),
+              oddsRatio: z.number().optional(),
             })
           ),
-          confidenceInterval: z.string().nullable().optional(),
-          modelConfidence: z.number().nullable().optional(),
-          // present in some responses
+          prediction_method: z.enum(["ml_model", "rule_based"]).optional(),
+          model_version: z.string().nullable().optional(),
+          fallback_used: z.boolean().optional(),
           isFallback: z.boolean().optional(),
+          disclaimer: z.string().optional(),
           recommendations: z
             .array(
               z.object({
@@ -127,6 +136,8 @@ export const api = {
                   strength: z.number(),
                   description: z.string(),
                   why: z.string(),
+                  logOdds: z.number().optional(),
+                  oddsRatio: z.number().optional(),
                 })
               ),
               strongestPositive: z.array(
@@ -136,6 +147,8 @@ export const api = {
                   strength: z.number(),
                   description: z.string(),
                   why: z.string(),
+                  logOdds: z.number().optional(),
+                  oddsRatio: z.number().optional(),
                 })
               ),
               strongestNegative: z.array(
@@ -145,6 +158,8 @@ export const api = {
                   strength: z.number(),
                   description: z.string(),
                   why: z.string(),
+                  logOdds: z.number().optional(),
+                  oddsRatio: z.number().optional(),
                 })
               ),
             })
@@ -162,13 +177,17 @@ export const api = {
         200: z.object({
           simulatedRisk: z.number(),
           riskCategory: z.enum(["LOW", "MODERATE", "HIGH"]),
-          confidence: z.number().nullable().optional(),
+          prediction_method: z.enum(["ml_model", "rule_based"]).optional(),
+          model_version: z.string().nullable().optional(),
+          fallback_used: z.boolean().optional(),
           factorContributions: z
             .array(
               z.object({
                 name: z.string(),
                 impact: z.enum(["positive", "negative"]),
                 description: z.string(),
+                logOdds: z.number().optional(),
+                oddsRatio: z.number().optional(),
               })
             )
             .optional(),
@@ -191,12 +210,15 @@ export const api = {
                 name: z.string(),
                 impact: z.enum(["positive", "negative"]),
                 description: z.string(),
+                logOdds: z.number().optional(),
+                oddsRatio: z.number().optional(),
               })
             )
             .optional(),
-          confidenceInterval: z.string().nullable().optional(),
-          modelConfidence: z.number().nullable().optional(),
           isFallback: z.boolean().optional(),
+          prediction_method: z.enum(["ml_model", "rule_based"]).optional(),
+          model_version: z.string().nullable().optional(),
+          fallback_used: z.boolean().optional(),
         }),
         400: errorSchemas.validation,
         500: errorSchemas.internal,
@@ -223,6 +245,8 @@ export const api = {
                   name: z.string(),
                   impact: z.enum(["positive", "negative"]),
                   description: z.string(),
+                  logOdds: z.number().optional(),
+                  oddsRatio: z.number().optional(),
                 })
               )
               .optional(),
@@ -238,12 +262,12 @@ export const api = {
                     name: z.string(),
                     impact: z.enum(["positive", "negative"]),
                     description: z.string(),
+                    logOdds: z.number().optional(),
+                    oddsRatio: z.number().optional(),
                   })
                 )
                 .optional(),
               riskReduction: z.number(),
-              confidenceInterval: z.string().nullable().optional(),
-              modelConfidence: z.number().nullable().optional(),
             })
           ),
           ranked: z.array(
@@ -257,15 +281,18 @@ export const api = {
                     name: z.string(),
                     impact: z.enum(["positive", "negative"]),
                     description: z.string(),
+                    logOdds: z.number().optional(),
+                    oddsRatio: z.number().optional(),
                   })
                 )
                 .optional(),
               riskReduction: z.number(),
-              confidenceInterval: z.string().nullable().optional(),
-              modelConfidence: z.number().nullable().optional(),
             })
           ).optional(),
           isFallback: z.boolean().optional(),
+          prediction_method: z.enum(["ml_model", "rule_based"]).optional(),
+          model_version: z.string().nullable().optional(),
+          fallback_used: z.boolean().optional(),
         }),
         400: errorSchemas.validation,
         500: errorSchemas.internal,
@@ -352,6 +379,8 @@ export type ExplanationContributor = {
   strength: number;
   description: string;
   why: string;
+  logOdds?: number;
+  oddsRatio?: number;
 };
 
 export type PredictionExplanation = {

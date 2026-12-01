@@ -28,6 +28,9 @@ dist
 
 # Environment secrets
 .env
+.env.*
+!.env.example
+.env
 .env.local
 .env.development
 .env.production

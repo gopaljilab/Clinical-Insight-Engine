@@ -1,6 +1,7 @@
 import mlRouter from "./routes/ml.routes";
 import exportsRouter from "./routes/exports.routes";
 import { insertAssessmentNoteSchema } from "@shared/schema";
+import type { InsertModelVersion } from "@shared/schema";
 import { broadcastNote } from "./socket/notesSocket";
 import analyticsRouter from "./routes/analytics.routes";
 import uploadRouter from "./routes/upload.routes";
@@ -11,6 +12,7 @@ import type { Server } from "http";
 
 import assessmentsRouter from "./routes/assessments.routes";
 import fhirRouter from "./routes/fhir.routes";
+import clinicalRouter from "./routes/clinical.routes";
 import { storage, type AssessmentCreateInput } from "./storage";
 import { requireAuth, requireAdmin, requireVerified } from "./auth";
 import { logger } from "./logger";
@@ -23,7 +25,7 @@ import {
 import { setCsrfToken, requireCsrfToken } from "./middleware/csrf";
 import { rateLimit } from "express-rate-limit";
 import { getPool } from "./db";
-import { MLService, pythonDaemon, calculateClinicalFallback, generateRequestFingerprint, isPythonAvailable, type PredictionResult } from "./services/mlService";
+import { MLService, pythonDaemon, mlConcurrency, calculateClinicalFallback, generateRequestFingerprint, isPythonAvailable, type PredictionResult } from "./services/mlService";
 import { getAssessmentQueue, getPythonExecutable, getQueueMetrics, verifyRedisConnection } from "./queue";
 import { execFile } from "child_process";
 import path from "path";
@@ -114,8 +116,9 @@ async function seedDatabase() {
         { name: "Bmi", impact: "negative", description: "Lowers risk" },
         { name: "Hba1c Level", impact: "negative", description: "Lowers risk" },
       ],
-      confidenceInterval: "8.5% - 16.1%",
-      modelConfidence: 0.877,
+      predictionMethod: null,
+      modelVersion: null,
+      fallbackUsed: null,
     },
     {
       createdBy: seedUserId,
@@ -135,8 +138,9 @@ async function seedDatabase() {
         { name: "Bmi", impact: "positive", description: "Increases risk" },
         { name: "Hypertension", impact: "positive", description: "Increases risk" },
       ],
-      confidenceInterval: "38.9% - 58.5%",
-      modelConfidence: 0.513,
+      predictionMethod: null,
+      modelVersion: null,
+      fallbackUsed: null,
     },
   ];
 
@@ -185,11 +189,21 @@ export async function registerRoutes(
   }
 
 
-  app.get("/health", (req, res) => {
+  app.get("/health", async (req, res) => {
+    const modelLoaded = process.env.PREDICTION_MODE === "rule-based"
+      ? false
+      : await pythonDaemon.checkReadiness().catch(() => false);
+    const inferenceStatus = pythonDaemon.getStatus();
     res.json({
       status: "ok",
       timestamp: new Date().toISOString(),
       uptime: process.uptime(),
+      api_available: true,
+      model_loaded: modelLoaded,
+      model_version: modelLoaded ? (inferenceStatus.modelVersion ?? process.env.MODEL_VERSION ?? null) : null,
+      training_manifest: modelLoaded ? inferenceStatus.trainingManifest : null,
+      inference_backend_status: inferenceStatus.daemonStatus,
+      prediction_method: process.env.PREDICTION_MODE === "rule-based" ? "rule_based" : "ml_model",
     });
   });
 
@@ -233,6 +247,7 @@ export async function registerRoutes(
   app.use("/api/auth", authRouter);
   app.use("/api/ingest", fhirRouter);
   app.use("/api/settings", settingsRouter);
+  app.use("/api/v1/clinical", clinicalRouter);
 
   // Initialize the report scheduler
   reportScheduler.init();
@@ -246,26 +261,38 @@ export async function registerRoutes(
     async (req, res) => {
       try {
         const input = api.assessments.preview.input.parse(req.body);
-        const { prediction } = await MLService.runAssessmentInference(input);
+        const { prediction, isFallback } = await MLService.runAssessmentInference(input, undefined, { throwOnFailure: true });
 
-        logger.info(`[AUDIT] preview requested by=${req.session.user?.email} riskCategory=${prediction.riskCategory} riskScore=${prediction.riskScore} at=${new Date().toISOString()}`);
+        logger.info({
+          event: "prediction_preview",
+          userId: req.session.user?.id,
+          prediction_method: prediction.prediction_method ?? (isFallback ? "rule_based" : "ml_model"),
+          model_version: prediction.model_version ?? null,
+          fallback_used: isFallback,
+        }, "Prediction preview completed");
         return res.json({
           riskScore: prediction.riskScore,
           riskCategory: prediction.riskCategory,
           factors: prediction.factors ?? [],
-          confidenceInterval: prediction.confidenceInterval ?? null,
-          modelConfidence: prediction.modelConfidence ?? null
+          prediction_method: prediction.prediction_method ?? (isFallback ? "rule_based" : "ml_model"),
+          model_version: prediction.model_version ?? null,
+          fallback_used: isFallback,
+          isFallback,
+          disclaimer: "Research/prototype decision-support estimate only; not a diagnosis or substitute for professional medical assessment.",
         });
       } catch (err: unknown) {
         if (err instanceof z.ZodError) {
           return res.status(400).json({
-            message: err.errors[0].message
+            message: err.issues[0].message
           });
         }
         if ((err as Error).message?.includes("timed out")) {
           return res.status(503).json({
             message: "Clinical assessment preview timed out."
           });
+        }
+        if ((err as Error & { statusCode?: number }).statusCode === 503) {
+          return res.status(503).json({ message: "ML inference service is unavailable. Please retry shortly." });
         }
         logger.error({ err }, "Error creating assessment preview");
         return res.status(500).json({ message: "Internal server error" });
@@ -362,7 +389,7 @@ export async function registerRoutes(
           }
 
           return res.status(400).json({
-            message: parseResult.error.errors[0]?.message ?? "Invalid search parameters.",
+            message: parseResult.error.issues[0]?.message ?? "Invalid search parameters.",
           });
         }
 
@@ -451,7 +478,7 @@ export async function registerRoutes(
         const parseResult = assessmentExportQuerySchema.safeParse(req.query);
         if (!parseResult.success) {
           return res.status(400).json({
-            message: parseResult.error.errors[0]?.message ?? "Invalid export query parameters.",
+            message: parseResult.error.issues[0]?.message ?? "Invalid export query parameters.",
           });
         }
 
@@ -662,6 +689,10 @@ export async function registerRoutes(
     }
   });
 
+  app.get("/api/admin/semaphore", requireAuth, requireAdmin, async (_req, res) => {
+    res.json(mlConcurrency.getMetrics());
+  });
+
   app.get("/api/admin/model/dataset-stats", requireAuth, requireAdmin, async (req, res) => {
     try {
       const stats = await storage.getModelDatasetStats();
@@ -700,7 +731,7 @@ export async function registerRoutes(
       const previousVersion = await storage.getLatestModelVersion();
       const nextVersion = (previousVersion?.version ?? 0) + 1;
 
-      const record = await storage.createModelVersion({
+      const modelVersion: InsertModelVersion = {
         version: nextVersion,
         accuracy: metrics.accuracy,
         precision: metrics.precision,
@@ -714,7 +745,8 @@ export async function registerRoutes(
         featureDistributions: metrics.feature_distributions,
         trainingDurationMs: metrics.training_duration_ms,
         status: "completed",
-      } as any);
+      };
+      const record = await storage.createModelVersion(modelVersion);
 
       logger.info(`Model retrained: version ${nextVersion}, accuracy ${metrics.accuracy}`);
       res.json(record);

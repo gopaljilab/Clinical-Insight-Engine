@@ -1,13 +1,11 @@
-import React, { useMemo, useState, useEffect } from "react";
+import React, { useMemo, useState } from "react";
 import { type AssessmentResponse } from "@shared/routes";
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, ReferenceLine, Cell, LineChart, Line, CartesianGrid, Legend, RadialBarChart, RadialBar, PolarAngleAxis } from "recharts";
 import { AlertCircle, FileText, CheckCircle2, TrendingUp, TrendingDown, Info, HeartPulse, Activity, UserCircle, Stethoscope, Eye, Share2, Loader2, Printer, Download, MonitorPlay, Pencil, X, Save, Calendar } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { motion, AnimatePresence } from "framer-motion";
-import { HealthBadges } from "@/components/HealthBadges";
 import { CopySummaryButton } from "@/components/CopySummaryButton";
 import { useAssessments, useWhatIfAuto, useUpdateClinicalNote, usePatientAssessments } from "@/hooks/use-assessments";
-import { calculateHealthBadges } from "@/utils/healthBadges";
 import { downloadClinicalAssessmentPdf, downloadPatientHandoutPdf } from "@/utils/clinicalPdfReport";
 import { PatientPresentationMode } from "./PatientPresentationMode";
 import { WhatIfRiskSimulator } from "./WhatIfRiskSimulator";
@@ -21,7 +19,6 @@ import { ClinicalNoteViewer } from "./ClinicalNoteViewer";
 import { ExplainabilityPanel } from "./assessment/ExplainabilityPanel";
 import { CollaborativeNotes } from "./CollaborativeNotes";
 import { PathToImprovement } from "./assessment/PathToImprovement";
-import { Tooltip as UiTooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip";
 import { Textarea } from "@/components/ui/textarea";
 import { useTranslation } from "react-i18next";
 import i18next from "i18next";
@@ -29,12 +26,14 @@ import { translatePatientAdvice } from "@/utils/adviceTranslator";
 
 interface AssessmentResultProps {
   assessment: AssessmentResponse;
+  onClearResult?: () => void;
 }
 
 interface RiskFactor {
   name: string;
   impact: "positive" | "negative" | string;
   description: string;
+  logOdds?: number;
 }
 
 export interface FactorBreakdown extends RiskFactor {
@@ -46,6 +45,8 @@ const factorReasoning: Record<string, string> = {
   age: "factorReasoning.age",
   bmi: "factorReasoning.bmi",
   "hba1c level": "factorReasoning.hba1c",
+  "hba1c": "factorReasoning.hba1c",
+  "blood glucose": "factorReasoning.glucose",
   "blood glucose level": "factorReasoning.glucose",
   hypertension: "factorReasoning.hypertension",
   "heart disease": "factorReasoning.heartDisease",
@@ -72,14 +73,14 @@ const getFactorReason = (factor: RiskFactor, t: (key: string) => string) => {
   return translatedKey ? t(translatedKey) : factor.description;
 };
 
-export function AssessmentResult({ assessment }: AssessmentResultProps) {
+export function AssessmentResult({ assessment, onClearResult }: AssessmentResultProps) {
   const { t, i18n } = useTranslation();
-  const [view, setView] = useState<"patient" | "clinician">("patient");
+  const [view, setView] = useState<"patient" | "clinician">("clinician");
   const [isPresenting, setIsPresenting] = useState(false);
   const [isGeneratingPDF, setIsGeneratingPDF] = useState(false);
   const [isGeneratingPatientPDF, setIsGeneratingPatientPDF] = useState(false);
   const [pdfError, setPdfError] = useState<string>("");
-  const [whatIfFactors, setWhatIfFactors] = useState<{ name: string; impact: string; description: string }[] | null>(null);
+  const [whatIfFactors, setWhatIfFactors] = useState<{ name: string; impact: string; description: string; logOdds?: number }[] | null>(null);
   const [isEditingNote, setIsEditingNote] = useState(false);
   const [editNoteText, setEditNoteText] = useState("");
   const updateNoteMutation = useUpdateClinicalNote();
@@ -143,10 +144,6 @@ export function AssessmentResult({ assessment }: AssessmentResultProps) {
 
   const { data: assessmentsResponse } = useAssessments();
   const assessmentHistory = assessmentsResponse?.data ?? [];
-  const improvementBadges = useMemo(
-    () => calculateHealthBadges(assessment, assessmentHistory),
-    [assessment, assessmentHistory]
-  );
 
   const { data: patientAssessmentsResponse } = usePatientAssessments(assessment.patientName);
   const patientHistory = useMemo(() => {
@@ -171,14 +168,24 @@ export function AssessmentResult({ assessment }: AssessmentResultProps) {
   }, [patientHistory]);
 
   const factors = normalizeFactors(assessment.factors);
-  const totalFactors = Math.max(factors.length, 1);
-  const factorBreakdown: FactorBreakdown[] = factors.map((factor, index) => ({
+  const maxAbsLogOdds = Math.max(...factors.map((factor) => Math.abs(factor.logOdds ?? 0)), 1e-6);
+  const factorBreakdown: FactorBreakdown[] = factors.map((factor) => ({
     ...factor,
-    strength: Math.max(20, Math.round(((totalFactors - index) / totalFactors) * 100)),
+    strength: factor.logOdds == null
+      ? 0
+      : Math.round((Math.abs(factor.logOdds) / maxAbsLogOdds) * 100),
     plainReason: getFactorReason(factor, t),
   }));
   const increasedRiskFactors = factorBreakdown.filter((factor) => factor.impact === "positive");
-  const reducedRiskFactors = factorBreakdown.filter((factor) => factor.impact !== "positive");
+  const reducedRiskFactors = factorBreakdown.filter((factor) => factor.impact === "negative");
+  const patientFactors = factorBreakdown.filter((factor) => factor.name.toLowerCase() !== "smoking");
+  const patientExplanation = assessment.explanation ? {
+    ...assessment.explanation,
+    patientSummary: t("predictionExplanation.patientSummary"),
+    topContributors: assessment.explanation.topContributors.filter((factor) => factor.name.toLowerCase() !== "smoking"),
+    strongestPositive: assessment.explanation.strongestPositive.filter((factor) => factor.name.toLowerCase() !== "smoking"),
+    strongestNegative: assessment.explanation.strongestNegative.filter((factor) => factor.name.toLowerCase() !== "smoking"),
+  } : undefined;
 
   const chartData = factorBreakdown.map((f) => ({
     name: f.name,
@@ -191,14 +198,17 @@ export function AssessmentResult({ assessment }: AssessmentResultProps) {
 
   const whatIfChartData = useMemo(() => {
     if (!whatIfFactors) return null;
-    const maxStrength = Math.max(whatIfFactors.length, 1);
-    return whatIfFactors.map((f, i) => ({
+    const maxAbsLogOdds = Math.max(...whatIfFactors.map((factor) => Math.abs(factor.logOdds ?? 0)), 1e-6);
+    return whatIfFactors.map((f) => {
+      const strength = f.logOdds == null ? 0 : Math.round((Math.abs(f.logOdds) / maxAbsLogOdds) * 100);
+      return ({
       name: f.name,
-      value: f.impact === 'positive' ? Math.round(((maxStrength - i) / maxStrength) * 100) : -Math.round(((maxStrength - i) / maxStrength) * 100),
+      value: f.impact === 'positive' ? strength : -strength,
       impact: f.impact,
       description: f.description,
       isWhatIf: true,
-    }));
+      });
+    });
   }, [whatIfFactors]);
 
   const riskScore = Number(assessment.riskScore).toFixed(1);
@@ -220,130 +230,122 @@ export function AssessmentResult({ assessment }: AssessmentResultProps) {
       id="assessment-result-wrapper"
       initial={{ opacity: 0, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
-      className="bg-card rounded-2xl shadow-xl shadow-black/5 border border-border/60 flex flex-col"
+      className="box-border w-full min-w-0 max-w-full bg-card rounded-2xl shadow-xl shadow-black/5 border border-border/60 flex flex-col"
     >
-      {/* Header/Tabs */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-border/60 bg-muted/30 p-2.5">
-        <div className="relative flex flex-1 max-w-md bg-muted/65 p-1 gap-1 rounded-xl">
-          <button
-            onClick={() => setView("patient")}
-            className={cn(
-              "relative flex-1 flex items-center justify-center gap-2 py-2 text-sm font-bold z-10 transition-colors rounded-lg focus:outline-none",
-              view === "patient" 
-                ? "text-primary" 
-                : "text-muted-foreground hover:text-foreground"
-            )}
-          >
-            <UserCircle className="w-4 h-4" />
-            {t("patientResult.patientView")}
-            {view === "patient" && (
-              <motion.div
-                layoutId="activeTab"
-                className="absolute inset-0 bg-background rounded-lg border border-border/50 shadow-sm z-[-1]"
-                transition={{ type: "spring", stiffness: 380, damping: 30 }}
-              />
-            )}
-          </button>
-          <button
-            onClick={() => setView("clinician")}
-            className={cn(
-              "relative flex-1 flex items-center justify-center gap-2 py-2 text-sm font-bold z-10 transition-colors rounded-lg focus:outline-none",
-              view === "clinician" 
-                ? "text-primary" 
-                : "text-muted-foreground hover:text-foreground"
-            )}
-          >
-            <Stethoscope className="w-4 h-4" />
-            {t("patientResult.clinicianView")}
-            {view === "clinician" && (
-              <motion.div
-                layoutId="activeTab"
-                className="absolute inset-0 bg-background rounded-lg border border-border/50 shadow-sm z-[-1]"
-                transition={{ type: "spring", stiffness: 380, damping: 30 }}
-              />
-            )}
-          </button>
+      <div className="flex min-w-0 flex-col gap-3 border-b border-border/60 bg-muted/30 p-3 sm:p-4">
+        <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <h2 className="min-w-0 text-lg font-bold text-foreground">{t("patientResult.assessmentComplete")}</h2>
+          {onClearResult && (
+            <button
+              type="button"
+              onClick={onClearResult}
+              className="inline-flex min-h-10 max-w-full shrink-0 items-center justify-center rounded-lg border border-border bg-background px-3 py-2 text-sm font-semibold text-primary transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+            >
+              {t("patientResult.clearResult")}
+            </button>
+          )}
         </div>
 
-        <div className="pdf-hide-buttons flex flex-col gap-2 justify-end self-stretch print:hidden">
-          <div className="flex flex-wrap gap-2 items-center justify-end">
+        <div className="flex min-w-0 flex-col gap-3">
+          <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+            <div
+              role="group"
+              aria-label={t("patientResult.resultView")}
+              className="grid w-full min-w-0 grid-cols-2 gap-1 rounded-xl bg-muted/65 p-1 sm:w-auto sm:min-w-[17rem]"
+            >
+              <button
+                type="button"
+                aria-pressed={view === "patient"}
+                onClick={() => setView("patient")}
+                className={cn(
+                  "inline-flex min-h-10 min-w-0 items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
+                  view === "patient"
+                    ? "bg-background text-primary shadow-sm"
+                    : "text-muted-foreground hover:text-foreground"
+                )}
+              >
+                <UserCircle aria-hidden="true" className="h-4 w-4 shrink-0" />
+                <span className="min-w-0 break-words">{t("patientResult.patientView")}</span>
+              </button>
+              <button
+                type="button"
+                aria-pressed={view === "clinician"}
+                onClick={() => setView("clinician")}
+                className={cn(
+                  "inline-flex min-h-10 min-w-0 items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
+                  view === "clinician"
+                    ? "bg-background text-primary shadow-sm"
+                    : "text-muted-foreground hover:text-foreground"
+                )}
+              >
+                <Stethoscope aria-hidden="true" className="h-4 w-4 shrink-0" />
+                <span className="min-w-0 break-words">{t("patientResult.clinicianView")}</span>
+              </button>
+            </div>
             <button
               type="button"
               onClick={() => setIsPresenting(true)}
-              className="flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold bg-slate-900 border border-slate-900 text-white hover:bg-slate-800 shadow-sm transition-all duration-200 active:scale-[0.98]"
+              aria-expanded={isPresenting}
+              aria-controls="patient-presentation-dialog"
+              className="pdf-hide-buttons inline-flex min-h-10 w-full max-w-full items-center justify-center gap-2 rounded-lg border border-slate-800 bg-slate-900 px-3 py-2 text-sm font-semibold text-white transition-colors hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 active:scale-[0.98] sm:w-auto print:hidden"
             >
-              <MonitorPlay className="w-3.5 h-3.5" />
-              {t("patientResult.present")}
+              <MonitorPlay aria-hidden="true" className="h-4 w-4 shrink-0" />
+              <span>{t("patientResult.present")}</span>
             </button>
-            {view === "clinician" ? (
-              <button
-                type="button"
-                onClick={generatePDF}
-                disabled={isGeneratingPDF}
-                className="flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-bold bg-emerald-600 border border-emerald-600 text-white hover:bg-emerald-700 shadow-sm transition-all duration-200 active:scale-[0.98] disabled:opacity-50"
-              >
-                {isGeneratingPDF ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <FileText className="w-3.5 h-3.5" />}
-                {isGeneratingPDF ? t("patientResult.generating") : t("patientResult.exportOfficial")}
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => generatePatientPDF(factorBreakdown, patientGuidance)}
-                disabled={isGeneratingPatientPDF}
-                className="flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-bold bg-emerald-600 border border-emerald-600 text-white hover:bg-emerald-700 shadow-sm transition-all duration-200 active:scale-[0.98] disabled:opacity-50"
-              >
-                {isGeneratingPatientPDF ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <FileText className="w-3.5 h-3.5" />}
-                {isGeneratingPatientPDF ? t("patientResult.generating") : (t("patientResult.exportPatientHandout") || "Download Patient PDF")}
-              </button>
-            )}
-            <UiTooltip>
-              <TooltipTrigger asChild>
-                <div>
-                  <CopySummaryButton assessment={assessment} iconOnly />
-                </div>
-              </TooltipTrigger>
-              <TooltipContent>
-                <p>{t("patientResult.copySummary")}</p>
-              </TooltipContent>
-            </UiTooltip>
-            <UiTooltip>
-              <TooltipTrigger asChild>
-                <button
-                  type="button"
-                  onClick={exportToJson}
-                  className="flex items-center justify-center w-9 h-9 rounded-xl text-xs font-bold bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 hover:shadow-sm shadow-sm transition-all duration-200 active:scale-[0.98]"
-                  aria-label={t("patientResult.exportJson")}
-                >
-                  <Download className="w-4 h-4" />
-                </button>
-              </TooltipTrigger>
-              <TooltipContent>
-                <p>{t("patientResult.exportJson")}</p>
-              </TooltipContent>
-            </UiTooltip>
-            <UiTooltip>
-              <TooltipTrigger asChild>
-                <button
-                  type="button"
-                  onClick={() => window.print()}
-                  className="flex items-center justify-center w-9 h-9 rounded-xl text-xs font-bold bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 hover:shadow-sm shadow-sm transition-all duration-200 active:scale-[0.98]"
-                  aria-label={t("patientResult.printReport")}
-                >
-                  <Printer className="w-4 h-4" />
-                </button>
-              </TooltipTrigger>
-              <TooltipContent>
-                <p>{t("patientResult.printReport")}</p>
-              </TooltipContent>
-            </UiTooltip>
           </div>
-          {pdfError ? (
-            <p role="alert" className="text-sm text-red-600 mt-1">
-              {pdfError}
-            </p>
-          ) : null}
+
+          <div className="pdf-hide-buttons flex min-w-0 flex-wrap items-center gap-2 print:hidden">
+            <button
+              type="button"
+              onClick={view === "clinician" ? generatePDF : () => generatePatientPDF(patientFactors, patientGuidance)}
+              disabled={isGeneratingPDF || isGeneratingPatientPDF}
+              aria-label={view === "clinician" ? t("patientResult.exportOfficial") : t("patientResult.exportPatientHandout")}
+              className="inline-flex min-h-10 max-w-full min-w-0 shrink-0 items-center justify-center gap-2 rounded-lg border border-emerald-700 bg-emerald-600 px-3 py-2 text-sm font-semibold text-white transition-colors hover:bg-emerald-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-wait disabled:opacity-60"
+            >
+              {(isGeneratingPDF || isGeneratingPatientPDF) ? <Loader2 aria-hidden="true" className="h-4 w-4 shrink-0 animate-spin" /> : <FileText aria-hidden="true" className="h-4 w-4 shrink-0" />}
+              <span className="min-w-0 break-words text-left">{(isGeneratingPDF || isGeneratingPatientPDF) ? t("patientResult.generating") : view === "clinician" ? t("patientResult.exportOfficial") : t("patientResult.exportPatientHandout")}</span>
+            </button>
+            <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2 rounded-xl border border-border/70 bg-muted/30 p-1.5" role="group" aria-label={t("patientResult.reportActions")}>
+              <CopySummaryButton
+                assessment={assessment}
+                label={t("patientResult.copy")}
+                copyingLabel={t("patientResult.copying")}
+                copiedLabel={t("patientResult.copied")}
+                ariaLabel={t("patientResult.copySummary")}
+              />
+              <button
+                type="button"
+                onClick={exportToJson}
+                className="inline-flex min-h-10 max-w-full items-center justify-center gap-2 rounded-lg border border-border bg-background px-3 py-2 text-sm font-semibold text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                aria-label={t("patientResult.exportJson")}
+              >
+                <Download aria-hidden="true" className="h-4 w-4 shrink-0" />
+                <span>{t("patientResult.download")}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="inline-flex min-h-10 max-w-full items-center justify-center gap-2 rounded-lg border border-border bg-background px-3 py-2 text-sm font-semibold text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                aria-label={t("patientResult.printReport")}
+              >
+                <Printer aria-hidden="true" className="h-4 w-4 shrink-0" />
+                <span>{t("patientResult.print")}</span>
+              </button>
+            </div>
+          </div>
         </div>
       </div>
+      {pdfError ? (
+        <p role="alert" className="px-4 pt-3 text-sm text-red-600 sm:px-6" aria-live="assertive">
+          {pdfError}
+        </p>
+      ) : null}
+
+      {(assessment.predictionMethod === "rule_based" || assessment.fallbackUsed) && (
+        <p role="status" className="mx-4 mt-3 rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm font-semibold text-red-800 sm:mx-6 print:hidden">
+          {t("patientResult.ruleBasedDisclaimer")}
+        </p>
+      )}
 
       <AnimatePresence>
         {isPresenting && (
@@ -354,7 +356,7 @@ export function AssessmentResult({ assessment }: AssessmentResultProps) {
         )}
       </AnimatePresence>
 
-      <div className="p-6 md:p-8">
+      <div className="box-border w-full min-w-0 max-w-full p-4 sm:p-6 lg:p-8">
         <AnimatePresence mode="wait">
           {view === "patient" ? (
             <motion.div
@@ -363,7 +365,8 @@ export function AssessmentResult({ assessment }: AssessmentResultProps) {
               animate={{ opacity: 1, x: 0 }}
               exit={{ opacity: 0, x: 10 }}
               transition={{ duration: 0.2, ease: "easeInOut" }}
-              className="space-y-8"
+              id="assessment-patient-view"
+              className="min-w-0 space-y-8"
             >
               {/* Patient Hero */}
               <div className="text-center space-y-4 max-w-2xl mx-auto">
@@ -412,37 +415,14 @@ export function AssessmentResult({ assessment }: AssessmentResultProps) {
                 <p className="text-muted-foreground text-lg">
                   {t("patientResult.basedOnInfo")}<strong>{assessment?.riskCategory?.toLowerCase() ?? "unknown"}</strong>.
                 </p>
+                <p className="text-xs text-muted-foreground">
+                  {assessment.predictionMethod === "rule_based" || assessment.fallbackUsed
+                    ? t("patientResult.ruleBasedDisclaimer")
+                    : `ML model · ${assessment.modelVersion || "version not recorded"} · synthetic training data`}
+                </p>
               </div>
-
-              <HealthBadges
-                badges={improvementBadges}
-                title={t("patientResult.progressBadges")}
-                description={t("patientResult.progressBadgesDesc")}
-              />
 
               <DataQualityAlerts alerts={assessment.qualityAlerts} />
-
-              {/* Patient Key Insights */}
-              <div className="bg-secondary/50 rounded-xl p-6">
-                <h3 className="font-bold text-lg mb-4 flex items-center gap-2">
-                  <Info className="w-5 h-5 text-primary" /> {t("patientResult.whatThisMeans")}
-                </h3>
-                <div className="grid gap-4 md:grid-cols-2">
-                  {factorBreakdown.map((factor, i) => (
-                    <div key={i} className="flex gap-3 bg-card p-4 rounded-lg shadow-sm border border-border/50">
-                      {factor.impact === 'positive' ? (
-                        <AlertCircle className="w-5 h-5 text-amber-500 shrink-0 mt-0.5" />
-                      ) : (
-                        <CheckCircle2 className="w-5 h-5 text-green-500 shrink-0 mt-0.5" />
-                      )}
-                      <div>
-                        <p className="font-semibold text-foreground">{factor.name}</p>
-                        <p className="text-sm text-muted-foreground mt-1">{factor.description}</p>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
 
               <div className="grid gap-4 md:grid-cols-3">
                 {patientGuidance.map((item, index) => (
@@ -455,22 +435,12 @@ export function AssessmentResult({ assessment }: AssessmentResultProps) {
                 ))}
               </div>
 
-              <Recommendations recommendations={assessment.recommendations} audience="patient" />
-
               <PathToImprovement assessment={assessment} />
-              <PredictionExplanation explanation={assessment.explanation} view="patient" />
+              <PredictionExplanation explanation={patientExplanation} view="patient" />
 
               <BiomarkerAlerts alerts={(assessment as any).biomarkerAlerts ?? (assessment as any).alerts ?? undefined} />
 
-              <WhatIfRiskSimulator assessment={assessment} onComparisonFactors={setWhatIfFactors} />
-
               <ClinicalCopilot assessment={assessment} />
-
-              <ExplainabilityPanel
-                factors={factorBreakdown}
-                increasedRiskFactors={increasedRiskFactors}
-                reducedRiskFactors={reducedRiskFactors}
-              />
             </motion.div>
           ) : (
             <motion.div
@@ -479,8 +449,11 @@ export function AssessmentResult({ assessment }: AssessmentResultProps) {
               animate={{ opacity: 1, x: 0 }}
               exit={{ opacity: 0, x: -10 }}
               transition={{ duration: 0.2, ease: "easeInOut" }}
-              className="space-y-8"
+              id="assessment-clinician-view"
+              className="min-w-0 space-y-8"
             >
+              <WhatIfRiskSimulator assessment={assessment} onComparisonFactors={setWhatIfFactors} />
+
               <div className="rounded-xl border border-primary/20 bg-primary/5 p-5">
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                   <div>
@@ -504,12 +477,11 @@ export function AssessmentResult({ assessment }: AssessmentResultProps) {
                     {riskScore}<span className="text-xl text-muted-foreground">%</span>
                   </p>
                   <p className="text-xs text-muted-foreground mt-2">
-                    {t("patientResult.modelProbability")}
-                    {assessment.confidenceInterval && (
-                      <span className="block text-[10px] mt-0.5 opacity-80">
-                        (95% CI: {assessment.confidenceInterval})
-                      </span>
-                    )}
+                    {assessment.predictionMethod === "rule_based" || assessment.fallbackUsed
+                      ? "Clinical rule-based estimate — not an ML prediction"
+                      : assessment.predictionMethod === "ml_model"
+                        ? "Model probability; not calibrated clinical certainty"
+                        : "Prediction method not recorded for this historical result"}
                   </p>
                 </div>
                 <div className="bg-card border border-border p-5 rounded-xl shadow-sm">
@@ -517,11 +489,7 @@ export function AssessmentResult({ assessment }: AssessmentResultProps) {
                   <div className={cn("inline-flex px-3 py-1 rounded-full text-sm font-bold mt-1", getRiskColor(assessment.riskCategory))}>
                     {assessment.riskCategory}
                   </div>
-                  {assessment.modelConfidence && (
-                    <p className="text-[10px] text-muted-foreground mt-2 italic">
-                      {t("patientResult.modelConfidenceLabel")}: {Number(assessment.modelConfidence).toFixed(2)}
-                    </p>
-                  )}
+                  <p className="text-xs text-muted-foreground mt-2">Model version: {assessment.modelVersion || "unknown"}</p>
                 </div>
                 <div className="bg-card border border-border p-5 rounded-xl shadow-sm">
                   <p className="text-sm font-medium text-muted-foreground mb-1">{t("patientResult.vitalsSummary")}</p>
@@ -541,6 +509,7 @@ export function AssessmentResult({ assessment }: AssessmentResultProps) {
                   </div>
                 </div>
               </div>
+              <p className="text-xs text-muted-foreground">Research/prototype decision-support tool only. This estimate is not a diagnosis and does not replace professional medical assessment. The model also uses default values for insulin and skin thickness, which this form does not collect.</p>
 
               <div className="mt-4 space-y-4">
                 <DataQualityAlerts alerts={assessment.qualityAlerts} />
@@ -718,8 +687,6 @@ export function AssessmentResult({ assessment }: AssessmentResultProps) {
                 reducedRiskFactors={reducedRiskFactors}
               />
 
-              <PredictionExplanation explanation={assessment.explanation} view="clinician" />
-              
               <div className="mt-8">
                 <CollaborativeNotes assessmentId={assessment.id} />
               </div>

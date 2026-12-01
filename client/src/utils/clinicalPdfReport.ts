@@ -24,6 +24,7 @@ interface RiskFactor {
   name: string;
   impact: string;
   description: string;
+  logOdds?: number;
 }
 
 const PAGE_WIDTH = 612;
@@ -483,8 +484,6 @@ export function downloadClinicalAssessmentPdf(assessment: ReportAssessment) {
   const reportDate = formatDate(new Date().toISOString());
   const riskCategory = formatValue(assessment.riskCategory);
   const riskScore = formatNumber(assessment.riskScore, 1, "%");
-  const modelConfidence = formatValue(assessment.modelConfidence);
-  const confidenceInterval = formatValue(assessment.confidenceInterval);
   const factors = normalizeFactors(assessment.factors);
   const reportId = `CIE-RPT-${assessment.id ?? "N/A"}`;
   const patientAdvice = assessment.prediction?.patientAdvice ?? [
@@ -548,9 +547,8 @@ export function downloadClinicalAssessmentPdf(assessment: ReportAssessment) {
   pdf.keyValueRows([
     ["Overall Risk Score", riskScore],
     ["Risk Category", riskCategory],
-    ["Model Confidence", formatNumber(assessment.modelConfidence, 2)],
-    ["Confidence Interval (95%)", formatValue(assessment.confidenceInterval)],
-    ["Prediction Method", assessment.prediction?.isFallback ? "Fallback (Rule-Based)" : "ML Model"],
+    ["Prediction Method", assessment.predictionMethod ?? "Unknown (not recorded)"],
+    ["Model Version", assessment.modelVersion ?? "Unknown (not recorded)"],
   ]);
 
   pdf.sectionTitle("Key Contributing Factors");
@@ -566,7 +564,7 @@ export function downloadClinicalAssessmentPdf(assessment: ReportAssessment) {
       riskIncFactors.forEach((factor) => {
         const reason = factorReasoning[factor.name.trim().toLowerCase()] ?? factor.description;
         pdf.ensureSpace(42);
-        pdf.text(factor.name, MARGIN + 10, { size: 10, font: "bold", color: SLATE, lineHeight: 14 });
+        pdf.text(`${factor.name}${factor.logOdds == null ? "" : ` · +${factor.logOdds.toFixed(2)} log-odds`}`, MARGIN + 10, { size: 10, font: "bold", color: SLATE, lineHeight: 14 });
         pdf.text(`Increases risk: ${reason}`, MARGIN + 10, { size: 9, color: MUTED, maxWidth: CONTENT_WIDTH - 10, lineHeight: 13 });
         pdf.moveDown(4);
       });
@@ -579,7 +577,7 @@ export function downloadClinicalAssessmentPdf(assessment: ReportAssessment) {
       riskRedFactors.forEach((factor) => {
         const reason = factorReasoning[factor.name.trim().toLowerCase()] ?? factor.description;
         pdf.ensureSpace(42);
-        pdf.text(factor.name, MARGIN + 10, { size: 10, font: "bold", color: SLATE, lineHeight: 14 });
+        pdf.text(`${factor.name}${factor.logOdds == null ? "" : ` · ${factor.logOdds.toFixed(2)} log-odds`}`, MARGIN + 10, { size: 10, font: "bold", color: SLATE, lineHeight: 14 });
         pdf.text(`Reduces risk: ${reason}`, MARGIN + 10, { size: 9, color: MUTED, maxWidth: CONTENT_WIDTH - 10, lineHeight: 13 });
         pdf.moveDown(4);
       });
@@ -741,6 +739,7 @@ export function downloadPatientHandoutPdf(
   pdf.text(assessment.riskCategory.toUpperCase(), MARGIN, { size: 16, font: "bold", color: getRiskColor(assessment.riskCategory) });
   pdf.moveDown(4);
   pdf.text(`${t("patientResult.basedOnInfo") || "Based on the information provided, your estimated risk level is "} ${assessment.riskCategory.toLowerCase()}.`, MARGIN, { size: 11, color: MUTED, maxWidth: CONTENT_WIDTH, lineHeight: 14 });
+  pdf.text(`${assessment.predictionMethod === "rule_based" || assessment.fallbackUsed ? "Rule-based estimate" : "ML model"} · ${assessment.modelVersion || "version not recorded"} · synthetic training data`, MARGIN, { size: 9, color: MUTED, maxWidth: CONTENT_WIDTH });
   pdf.moveDown(16);
 
   // What this means for you

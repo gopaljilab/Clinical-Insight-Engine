@@ -35,17 +35,17 @@ const formSchema = insertAssessmentSchema.pick({
 }).extend({
   // Transform empty inputs to undefined and validate range parameters
   age: z.preprocess((val) => (val === "" || val === undefined ? undefined : Number(val)), 
-    z.number({ invalid_type_error: "Age must be a number" })
+    z.number({ error: "Age must be a number" })
      .min(0, "Age cannot be negative")
      .max(125, "Please enter a valid age between 0 and 125")),
   
   bmi: z.preprocess((val) => (val === "" || val === undefined ? undefined : Number(val)), 
-    z.number({ invalid_type_error: "BMI must be a number" })
+    z.number({ error: "BMI must be a number" })
      .min(10, "BMI is too low (minimum 10)")
      .max(70, "BMI is too high (maximum 70)")),
      
   hba1cLevel: z.preprocess((val) => (val === "" || val === undefined ? undefined : Number(val)), 
-    z.number({ invalid_type_error: "HbA1c must be a number" })
+    z.number({ error: "HbA1c must be a number" })
      .min(2, "HbA1c level is too low (minimum 2%)")
      .max(20, "HbA1c level is too high (maximum 20%)")),
 });
@@ -88,6 +88,7 @@ export default function Dashboard() {
   const [previewPending, setPreviewPending] = useState(false);
   const [previewError, setPreviewError] = useState<string | null>(null);
   const [draftRestored, setDraftRestored] = useState(false);
+  const [previewRetry, setPreviewRetry] = useState(0);
   const { mutate: createAssessment, isPending, error } = useCreateAssessment();
   const { toast } = useToast();
   const { t } = useTranslation();
@@ -194,6 +195,7 @@ export default function Dashboard() {
     }
 
     const controller = new AbortController();
+    setPreview(null);
     const timeout = setTimeout(async () => {
       try {
         setPreviewPending(true);
@@ -207,6 +209,7 @@ export default function Dashboard() {
         if ((previewErr as Error).name === "AbortError") {
           return;
         }
+        setPreview(null);
         setPreviewError((previewErr as Error).message ?? "Failed to generate preview");
       } finally {
         setPreviewPending(false);
@@ -217,7 +220,7 @@ export default function Dashboard() {
       controller.abort();
       clearTimeout(timeout);
     };
-  }, [parsedForPreview, result]);
+  }, [parsedForPreview, result, previewRetry]);
 
   // Autosave draft on form changes (debounced every 5 seconds)
   const formData = watch();
@@ -253,7 +256,7 @@ export default function Dashboard() {
             </div>
             <h1 className="text-3xl md:text-5xl font-black font-display text-foreground tracking-tight">New Assessment</h1>
             <p className="text-slate-500 dark:text-slate-400 mt-3 text-lg max-w-2xl leading-8">
-              Enter patient details to run the preventive diabetes and cardiovascular risk model.
+              Diabetes-risk screening (research prototype).
             </p>
             <div className="mt-4">
               <SmartFhirConnect onDataLoaded={(data) => {
@@ -316,8 +319,8 @@ export default function Dashboard() {
           </div>
         </div>
 
-        <div className={`transition-all duration-500 grid grid-cols-1 gap-8 lg:items-start ${(result || isPending) ? "lg:grid-cols-12" : "lg:grid-cols-5"}`}>
-          <div className={`transition-all duration-500 ${(result || isPending) ? "lg:col-span-4 sticky top-8" : "lg:col-span-3"} lg:max-h-[calc(100vh-10rem)] lg:overflow-y-auto lg:pr-4`}>
+        <div className={`transition-all duration-500 grid grid-cols-1 gap-8 lg:items-start ${(result || isPending) ? "xl:grid-cols-12" : "lg:grid-cols-5"}`}>
+          <div className={`print:hidden transition-all duration-500 min-w-0 ${(result || isPending) ? "xl:col-span-4" : "lg:col-span-3"}`}>
             <form
               id="assessment-form"
               onSubmit={handleSubmit(onSubmit)}
@@ -427,11 +430,11 @@ export default function Dashboard() {
                           aria-labelledby="smoking-label"
                           className={`grid grid-cols-2 gap-1 rounded-2xl bg-slate-100 dark:bg-gray-800 p-1 transition-all duration-200 sm:grid-cols-4 ${errors.smokingHistory ? "ring-2 ring-red-500 bg-red-50/30 dark:bg-red-950/20" : ""}`}
                         >
-                          {["never", "No Info", "current", "former"].map((smoking) => (
-                            <label key={smoking} className="flex-1 cursor-pointer">
-                              <input type="radio" value={smoking} {...register("smokingHistory")} className="peer sr-only" />
+                          {[{ value: "never", label: "Never" }, { value: "former", label: "Former" }, { value: "current", label: "Current" }, { value: "No Info", label: "Not recorded" }].map(({ value, label }) => (
+                            <label key={value} className="flex-1 cursor-pointer">
+                              <input type="radio" value={value} {...register("smokingHistory")} className="peer sr-only" />
                               <div className="text-center px-3 py-3 rounded-xl transition-all duration-200 font-bold text-sm text-slate-500 dark:text-slate-400 hover:text-blue-700 dark:hover:text-blue-400 peer-checked:bg-card peer-checked:text-blue-700 dark:peer-checked:text-blue-400 peer-checked:shadow-sm">
-                                {smoking}
+                                {label}
                               </div>
                             </label>
                           ))}
@@ -445,7 +448,7 @@ export default function Dashboard() {
                     <h3 className={sectionHeadingClass}>
                       <HeartPulse className="w-5 h-5 text-blue-600" /> Vitals
                     </h3>
-                    <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
+                    <div className="mt-4 grid gap-4 [grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr))]">
                       <div className="space-y-2">
                         <div className="flex items-center justify-between w-full">
                           <div className="flex items-center gap-1.5">
@@ -547,7 +550,7 @@ export default function Dashboard() {
                         )}
                       </div>
 
-                      <div className="space-y-2 lg:col-span-2">
+                      <div className="space-y-2">
                         <div className="flex items-center gap-1.5">
                           <label htmlFor="bloodGlucoseLevel" className={labelClass}>Blood Glucose Level (mg/dL)</label>
                           <Tooltip>
@@ -678,14 +681,14 @@ export default function Dashboard() {
                       clearAssessmentDraft();
                       setDraftRestored(false);
                     }}
-                    className="w-full md:w-auto px-8 py-4 rounded-xl font-bold text-lg border border-border text-foreground bg-card hover:bg-accent transition-all duration-200"
+                    className="w-full md:w-auto px-4 py-2 rounded-xl font-semibold text-sm text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-gray-800 transition-all duration-200"
                   >
                     Reset Form
                   </button>
                   <button
                     type="submit"
                     disabled={isPending || result !== null || Object.keys(errors).length > 0}
-                    className="w-full md:w-auto px-8 py-4 rounded-xl font-black text-lg border border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-400 bg-card shadow-sm hover:bg-blue-50 dark:hover:bg-blue-950/30 disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-200 flex items-center justify-center gap-2"
+                    className="w-full md:w-auto px-8 py-4 rounded-xl font-bold text-lg border border-blue-800 text-white bg-blue-700 shadow-sm hover:bg-blue-800 disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-200 flex items-center justify-center gap-2"
                   >
                     {isPending ? (
                       <>
@@ -703,7 +706,7 @@ export default function Dashboard() {
               </form>
             </div>
 
-            <aside className={`transition-all duration-500 ${(result || isPending) ? "lg:col-span-8" : "lg:col-span-2 lg:sticky lg:top-8"}`}>
+            <section aria-label={result ? t("patientResult.assessmentComplete") : t("dashboard.liveRiskPanel")} className={`min-w-0 transition-all duration-500 ${(result || isPending) ? "xl:col-span-8" : "lg:col-span-2 lg:sticky lg:top-8"}`}>
               {isPending ? (
                 <div className="rounded-2xl border border-border bg-card p-8 shadow-sm flex flex-col items-center justify-center min-h-[500px]" aria-live="polite">
                   <MedicalLoader type="heartbeat" size="xl" className="mb-6 text-blue-500" aria-hidden="true" />
@@ -732,15 +735,12 @@ export default function Dashboard() {
                   </div>
                 </div>
               ) : result ? (
-                <div className="rounded-2xl border border-border bg-card p-4 shadow-sm">
-                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between mb-4">
-                    <h2 className="text-xl font-black text-foreground">Assessment Complete</h2>
-                    <button onClick={() => setResult(null)} className="text-sm font-bold text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300 transition-colors">
-                      Clear Result & Start Over
-                    </button>
-                  </div>
-                  <AssessmentResult assessment={result} />
-                </div>
+                <AssessmentResult assessment={result} onClearResult={() => {
+                  setResult(null);
+                  reset();
+                  clearAssessmentDraft();
+                  setDraftRestored(false);
+                }} />
               ) : (
                 <div className="rounded-2xl border border-border bg-card p-6 shadow-sm space-y-5">
                   <div className="flex items-center justify-between gap-3">
@@ -818,7 +818,7 @@ export default function Dashboard() {
                     </div>
                   )}
 
-                  {previewError && <p className="text-sm text-red-600 dark:text-red-400">{previewError}</p>}
+                  {previewError && <div className="flex items-center gap-3 text-sm text-red-600 dark:text-red-400"><p>{previewError}</p><button type="button" className="underline" onClick={() => setPreviewRetry((n) => n + 1)}>Retry</button></div>}
 
                   {preview && (
                     <>
@@ -831,13 +831,16 @@ export default function Dashboard() {
                         </div>
                       )}
 
+                      <p className="text-xs text-slate-600 dark:text-slate-400">Prediction method: <strong>{preview.prediction_method === "rule_based" ? "Clinical rule-based estimate — not an ML prediction" : preview.prediction_method === "ml_model" ? "ML model" : "Method unavailable"}</strong>{preview.model_version ? ` · Model ${preview.model_version}` : " · Model version unavailable"}</p>
+
                       <div className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/40 p-5 text-center">
-                        <p className="text-xs font-bold uppercase tracking-[0.12em] text-slate-500">Risk Score</p>
+                        <p className="text-xs font-bold uppercase tracking-[0.12em] text-slate-500">{preview.prediction_method === "ml_model" ? "Model probability (not calibrated clinical certainty)" : preview.prediction_method === "rule_based" ? "Rule-based estimate" : "Risk score (method unavailable)"}</p>
                         <p className="mt-2 text-5xl font-black text-foreground">{preview.riskScore.toFixed(1)}%</p>
                         <span className={`mt-3 inline-flex rounded-full border px-3 py-1 text-sm font-bold ${getRiskBadgeClass(preview.riskCategory)}`}>
                           {preview.riskCategory} Risk
                         </span>
                       </div>
+                      <p className="text-xs text-slate-500 dark:text-slate-400">Research/prototype decision-support tool only. This estimate is not a diagnosis and does not replace professional medical assessment. The model also uses default values for insulin and skin thickness, which this form does not collect.</p>
 
                       <div>
                         <p className="text-xs font-bold uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400 mb-2">Key Drivers</p>
@@ -865,7 +868,7 @@ export default function Dashboard() {
                   )}
                 </div>
               )}
-            </aside>
+            </section>
           </div>
         </div>
       </TooltipProvider>

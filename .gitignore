@@ -1,4 +1,6 @@
 .local/
+.jetro/
+CLAUDE.md
 node_modules
 dist
 .DS_Store
@@ -7,6 +9,14 @@ vite.config.ts.*
 *.tar.gz
 /venv/
 .venv/
+# Local Python environments created at the repository root
+/#/
+/already/
+/exists/
+/folder/
+/if/
+/skip/
+/the/
 __pycache__/
 *.py[cod]
 *.log
@@ -24,3 +34,5 @@ __pycache__/
 *.tmp
 *.joblib
 *.pkl
+!diabetes_model.pkl
+/eval.json

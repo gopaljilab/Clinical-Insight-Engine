@@ -2,6 +2,7 @@ import sys
 import json
 import os
 import hashlib
+import math
 import tempfile
 import time
 import numpy as np
@@ -14,6 +15,8 @@ from sklearn.model_selection import train_test_split
 from sklearn.metrics import accuracy_score, precision_score, recall_score, f1_score, roc_auc_score
 import pickle
 import gc
+import platform
+import sklearn
 
 try:
     from fairlearn.metrics import demographic_parity_difference, equalized_odds_difference
@@ -36,6 +39,27 @@ if not os.path.exists(DATA_FILE):
     DATA_FILE = os.path.join(SCRIPT_DIR, "diabetes_dataset.csv")
 MODEL_FILE = os.path.join(SCRIPT_DIR, "diabetes_model.pkl")
 LOCK_FILE = MODEL_FILE + ".lock"
+TRAINING_CONFIG_VERSION = "diabetes-logreg-v1"
+PREPROCESSING_CONFIG = {
+    "invalid_value_medians": {"bmi": 10, "HbA1c_level": 3, "blood_glucose_level": 50, "insulin": 0, "skin_thickness": 0},
+    "drop_gender_other": True,
+    "gender_encoding": "gender_Male binary indicator",
+    "smoking_encoding": "pandas get_dummies(prefix=smoke, drop_first=True)",
+    "scaler": "StandardScaler",
+    "missing_insulin_skin_thickness": "training dataset median; inference default 80/20",
+}
+TRAINING_CONFIG = {"estimator": "LogisticRegression", "class_weight": "balanced", "solver": "lbfgs", "C": 1.0, "random_state": 42, "max_iter": 100}
+
+def _training_manifest(dataset_hash, features, model_hash=None):
+    return {
+        "training_config_version": TRAINING_CONFIG_VERSION,
+        "dataset_sha256": dataset_hash,
+        "preprocessing": PREPROCESSING_CONFIG,
+        "training": TRAINING_CONFIG,
+        "feature_order": list(features),
+        "runtime": {"python": platform.python_version(), "numpy": np.__version__, "pandas": pd.__version__, "scikit_learn": sklearn.__version__},
+        "model_artifact_sha256": model_hash,
+    }
 
 def create_synthetic_data():
     """Generates synthetic dataset to mimic the provided assignment data."""
@@ -148,7 +172,7 @@ def train_model_pipeline():
     scaler = StandardScaler()
     X_scaled = scaler.fit_transform(X)
     
-    model = LogisticRegression(class_weight='balanced')
+    model = LogisticRegression(class_weight='balanced', solver='lbfgs', C=1.0, random_state=42, max_iter=100)
     model.fit(X_scaled, y)
     
     # Compute covariance matrix of coefficients (accounting for balanced class weights)
@@ -284,6 +308,8 @@ def _atomic_write(filepath, data):
     concurrent readers from seeing a partially written file.
     """
     dirpath = os.path.dirname(filepath) or '.'
+    if isinstance(data, tuple) and len(data) == 7:
+        data = (*data, _training_manifest(data[3], data[2]))
     fd, tmp_path = tempfile.mkstemp(dir=dirpath, suffix='.tmp')
     try:
         os.close(fd)
@@ -297,6 +323,16 @@ def _atomic_write(filepath, data):
         # Also move the signature file to match the filepath
         if os.path.exists(tmp_path + ".sig"):
             os.replace(tmp_path + ".sig", filepath + ".sig")
+        artifact_hash = _compute_dataset_hash(filepath)
+        dataset_hash = data[3] if isinstance(data, tuple) and len(data) > 3 else None
+        features = data[2] if isinstance(data, tuple) and len(data) > 2 else []
+        manifest = _training_manifest(dataset_hash, features, artifact_hash)
+        manifest_path = filepath + ".manifest.json"
+        manifest_tmp = manifest_path + ".tmp"
+        with open(manifest_tmp, "w", encoding="utf-8") as manifest_file:
+            json.dump(manifest, manifest_file, sort_keys=True, separators=(",", ":"))
+            manifest_file.write("\n")
+        os.replace(manifest_tmp, manifest_path)
     except BaseException:
         try:
             if os.path.exists(tmp_path):
@@ -323,12 +359,7 @@ def save_pretrained_model():
             print("Failed to train model. Ensure diabetes_dataset.csv is present.", file=sys.stderr)
             return False
         dataset_hash = _compute_dataset_hash(DATA_FILE)
-        try:
-            mtime = os.path.getmtime(DATA_FILE)
-            size = os.path.getsize(DATA_FILE)
-        except OSError:
-            mtime, size = None, None
-        _atomic_write(MODEL_FILE, (model, scaler, features, dataset_hash, cov_beta, mtime, size))
+        _atomic_write(MODEL_FILE, (model, scaler, features, dataset_hash, cov_beta, None, None))
         print(f"Model successfully serialized to {MODEL_FILE}", file=sys.stderr)
         return True
     finally:
@@ -371,6 +402,7 @@ def train_and_evaluate():
     features = ['age', 'hypertension', 'heart_disease', 'bmi', 'HbA1c_level', 'blood_glucose_level', 'insulin', 'skin_thickness', 'gender_Male'] + list(smoking_dummies.columns)
     features = [f for f in features if f in df.columns]
 
+    features = [f for f in features if f in df.columns]
     X = df[features].values
     y = df['diabetes'].values
 
@@ -384,7 +416,7 @@ def train_and_evaluate():
     X_train_scaled = scaler.fit_transform(X_train)
     X_test_scaled = scaler.transform(X_test)
 
-    model = LogisticRegression(class_weight='balanced')
+    model = LogisticRegression(class_weight='balanced', solver='lbfgs', C=1.0, random_state=42, max_iter=100)
     model.fit(X_train_scaled, y_train)
 
     y_pred = model.predict(X_test_scaled)
@@ -414,11 +446,8 @@ def train_and_evaluate():
     num_features = int(len(features))
 
     dataset_hash = _compute_dataset_hash(DATA_FILE)
-    try:
-        mtime = os.path.getmtime(DATA_FILE)
-        size = os.path.getsize(DATA_FILE)
-    except OSError:
-        mtime, size = None, None
+    # Content hash is the dataset identity; filesystem timestamps vary by build.
+    mtime, size = None, None
 
     result = {
         "accuracy": accuracy,
@@ -461,7 +490,7 @@ def train_and_evaluate():
     # Retrain on full data and save
     scaler_full = StandardScaler()
     X_scaled_full = scaler_full.fit_transform(X)
-    model_full = LogisticRegression(class_weight='balanced')
+    model_full = LogisticRegression(class_weight='balanced', solver='lbfgs', C=1.0, random_state=42, max_iter=100)
     model_full.fit(X_scaled_full, y)
 
     X_design = np.hstack([np.ones((X_scaled_full.shape[0], 1)), X_scaled_full])
@@ -512,6 +541,30 @@ def get_model():
 
     from app.ml.security import verify_signature, safe_pickle_load
 
+    expected_artifact_hash = os.environ.get("EXPECTED_MODEL_SHA256")
+    if expected_artifact_hash:
+        if len(expected_artifact_hash) != 64 or any(c not in "0123456789abcdef" for c in expected_artifact_hash.lower()):
+            raise RuntimeError("EXPECTED_MODEL_SHA256 must be a 64-character SHA-256 digest.")
+        if not os.path.isfile(MODEL_FILE):
+            raise RuntimeError("The expected packaged model artifact is missing; refusing runtime training.")
+        actual_artifact_hash = _compute_dataset_hash(MODEL_FILE)
+        if actual_artifact_hash != expected_artifact_hash.lower():
+            raise RuntimeError("Packaged model artifact SHA-256 does not match EXPECTED_MODEL_SHA256.")
+        if not verify_signature(MODEL_FILE):
+            raise RuntimeError("Packaged model artifact signature verification failed.")
+        manifest_path = MODEL_FILE + ".manifest.json"
+        if not os.path.isfile(manifest_path):
+            raise RuntimeError("The packaged model training manifest is missing.")
+        try:
+            with open(manifest_path, "r", encoding="utf-8") as manifest_file:
+                packaged_manifest = json.load(manifest_file)
+        except Exception as exc:
+            raise RuntimeError("The packaged model training manifest is invalid.") from exc
+        if packaged_manifest.get("model_artifact_sha256") != expected_artifact_hash.lower():
+            raise RuntimeError("Packaged model manifest does not match EXPECTED_MODEL_SHA256.")
+        if packaged_manifest.get("dataset_sha256") != get_current_hash():
+            raise RuntimeError("Packaged model manifest does not match the bundled training dataset.")
+
     if os.path.exists(MODEL_FILE):
         try:
             if not verify_signature(MODEL_FILE):
@@ -528,6 +581,11 @@ def get_model():
                 cached_mtime = model_data[5] if len(model_data) >= 6 else None
                 cached_size = model_data[6] if len(model_data) >= 7 else None
 
+                if expected_artifact_hash:
+                    if cached_hash != get_current_hash() or cov_beta is None:
+                        raise RuntimeError("Packaged model payload is incompatible with the bundled dataset.")
+                    return model, scaler, features, cov_beta
+
                 if (current_mtime is not None and current_size is not None and
                     cached_mtime == current_mtime and cached_size == current_size and
                     cov_beta is not None):
@@ -535,16 +593,21 @@ def get_model():
 
                 h = get_current_hash()
                 if h is not None and h == cached_hash and cov_beta is not None:
-                    if _acquire_lock():
+                    if len(model_data) < 7 and _acquire_lock():
                         try:
-                            _atomic_write(MODEL_FILE, (model, scaler, features, h, cov_beta, current_mtime, current_size))
+                            _atomic_write(MODEL_FILE, (model, scaler, features, h, cov_beta, None, None))
                         finally:
                             _release_lock()
                     return model, scaler, features, cov_beta
 
                 print("Dataset has changed. Retraining model...", file=sys.stderr)
         except Exception as e:
+            if expected_artifact_hash:
+                raise RuntimeError("Failed to load the required packaged model artifact; refusing runtime training.") from e
             print(f"Failed to load pre-trained model: {e}", file=sys.stderr)
+
+    if expected_artifact_hash:
+        raise RuntimeError("Required packaged model artifact could not be loaded; refusing runtime training.")
 
     if not _acquire_lock():
         print("Could not acquire lock for model retraining.", file=sys.stderr)
@@ -573,7 +636,8 @@ def get_model():
 
                     h = get_current_hash()
                     if h is not None and h == cached_hash and cov_beta is not None:
-                        _atomic_write(MODEL_FILE, (model_data[0], model_data[1], model_data[2], h, cov_beta, current_mtime, current_size))
+                        if len(model_data) < 8:
+                            _atomic_write(MODEL_FILE, (model_data[0], model_data[1], model_data[2], h, cov_beta, None, None))
                         return model_data[0], model_data[1], model_data[2], cov_beta
             except Exception:
                 pass
@@ -581,7 +645,7 @@ def get_model():
         model, scaler, features, cov_beta = train_model_pipeline()
         if model is not None:
             h = get_current_hash()
-            _atomic_write(MODEL_FILE, (model, scaler, features, h, cov_beta, current_mtime, current_size))
+            _atomic_write(MODEL_FILE, (model, scaler, features, h, cov_beta, None, None, _training_manifest(h, features)))
             print(f"Model trained and saved to {MODEL_FILE}", file=sys.stderr)
         return model, scaler, features, cov_beta
     finally:
@@ -592,26 +656,31 @@ def validate_assessment_input(data):
         raise ValueError("Input must be an object")
 
     validators = {
-        "age": {"type": (int, float), "min": 0, "max": 130},
+        "age": {"type": int, "min": 1, "max": 120},
         "gender": {"type": str},
-        "hypertension": {"type": (bool, int), "in": (False, True, 0, 1)},
-        "heartDisease": {"type": (bool, int), "in": (False, True, 0, 1)},
-        "bmi": {"type": (int, float), "min": 0, "max": 100},
-        "hba1cLevel": {"type": (int, float), "min": 0, "max": 15},
-        "bloodGlucoseLevel": {"type": (int, float), "min": 0, "max": 500},
+        "hypertension": {"type": bool},
+        "heartDisease": {"type": bool},
+        "bmi": {"type": (int, float), "min": 10, "max": 60},
+        "hba1cLevel": {"type": (int, float), "min": 3, "max": 15},
+        "bloodGlucoseLevel": {"type": (int, float), "min": 50, "max": 400},
         "smokingHistory": {
             "type": str,
-            "in": ("never", "former", "current", "not specified", "ever", "No Info"),
+            "in": ("never", "former", "current", "No Info"),
         },
     }
 
+    if data.get("gender") not in ("Male", "Female"):
+        raise ValueError("Invalid value for gender")
     for field, rules in validators.items():
         if field not in data or data[field] is None:
             raise ValueError(f"Missing or null field: {field}")
 
         value = data[field]
-        if not isinstance(value, rules["type"]):
+        if not isinstance(value, rules["type"]) or (field in ("age", "bmi", "hba1cLevel", "bloodGlucoseLevel") and isinstance(value, bool)):
             raise ValueError(f"Invalid type for {field}")
+
+        if field in ("bmi", "hba1cLevel", "bloodGlucoseLevel") and not math.isfinite(value):
+            raise ValueError(f"Invalid value for {field}")
 
         if isinstance(value, str) and not value:
             raise ValueError(f"Invalid value for {field}")
@@ -686,7 +755,10 @@ def interpret_predictions_batch(model, scaler, features, input_data_list, cov_be
     if uncached_indices:
         X_uncached = X_input[uncached_indices]
         X_scaled = scaler.transform(X_uncached)
-        probs = model.predict_proba(X_scaled)[:, 1]
+        classes = list(getattr(model, "classes_", [0, 1]))
+        if 1 not in classes:
+            raise ValueError("Trained model does not contain the positive class")
+        probs = model.predict_proba(X_scaled)[:, classes.index(1)]
         
         # Calculate vectorized confidence intervals if cov_beta is available
         if cov_beta is not None:
@@ -726,29 +798,38 @@ def interpret_predictions_batch(model, scaler, features, input_data_list, cov_be
             upper_ci = upper_cis[i]
             confidence_interval = f"{lower_ci}% - {upper_ci}%"
             
-            contributions = model.coef_[0] * X_uncached[i]
-            factor_indices = np.argsort(np.abs(contributions))[::-1][:3]
-            top_factors = []
-            for idx in factor_indices:
+            # Logistic regression coefficients are learned on standardized
+            # features, so contributions must use the same scaled values.
+            contributions = model.coef_[0] * X_scaled[i]
+            # Combine one-hot smoking columns into one interpretable factor.
+            grouped = {}
+            for idx, value in enumerate(contributions):
                 feat = features[idx]
-                val = contributions[idx]
-                if abs(val) > 0.05:
-                    impact = "positive" if val > 0 else "negative"
-                    if feat == 'HbA1c_level':
-                        fname = 'HbA1c Level'
-                    elif feat == 'bmi':
-                        fname = 'BMI'
-                    elif feat.startswith('smoke'):
-                        fname = 'Smoking History'
-                    else:
-                        fname = feat.replace('_', ' ').title()
-                        if fname == 'Gender Male': fname = 'Gender'
-                    
-                    top_factors.append({
-                        "name": fname,
-                        "impact": impact,
-                        "description": "Increases risk" if val > 0 else "Lowers risk"
-                    })
+                name = (
+                    'HbA1c' if feat == 'HbA1c_level' else
+                    'Blood Glucose' if feat == 'blood_glucose_level' else
+                    'Smoking' if feat.startswith('smoke_') else
+                    'Heart Disease' if feat == 'heart_disease' else
+                    'Hypertension' if feat == 'hypertension' else
+                    'Gender' if feat == 'gender_Male' else
+                    feat.replace('_', ' ').title()
+                )
+                grouped[name] = grouped.get(name, 0.0) + float(value)
+            ordered_factors = sorted(grouped.items(), key=lambda item: abs(item[1]), reverse=True)
+            top_factors = []
+            for fname, val in ordered_factors:
+                if abs(val) < 0.10:
+                    continue
+                impact = "positive" if val > 0 else "negative"
+                top_factors.append({
+                    "name": fname,
+                    "impact": impact,
+                    "logOdds": round(val, 3),
+                    "oddsRatio": round(float(np.exp(val)), 2),
+                    "description": "Raises estimated risk" if val > 0 else "Lowers estimated risk"
+                })
+                if len(top_factors) == 4:
+                    break
                     
             if risk_score < 20:
                 cat = "LOW"
@@ -766,36 +847,34 @@ def interpret_predictions_batch(model, scaler, features, input_data_list, cov_be
                 clinician_advice.append("Recommend lifestyle counseling. Repeat HbA1c in 6 months.")
                 patient_advice.append("Consider increasing physical activity and managing your diet to lower your risk.")
             else:
-                clinician_advice.append("High risk detected. Refer for diagnostic testing and consider intervention.")
-                patient_advice.append("Please consult your doctor soon to discuss a detailed prevention plan.")
+                clinician_advice.append("Recommend confirmatory diagnostic evaluation and clinician review.")
+                patient_advice.append("Please consult your healthcare professional to discuss follow-up testing and prevention options.")
 
             for factor in top_factors:
                 if factor["impact"] == "positive":
                     fname = factor["name"]
-                    if fname == "HbA1c Level":
-                        clinician_advice.append("Review glycemic control and consider initiating or adjusting therapy.")
-                        patient_advice.append("Focus on managing your blood sugar through diet and prescribed medications.")
-                    elif fname == "Blood Glucose Level":
-                        clinician_advice.append("Immediate follow-up on elevated glucose levels may be necessary.")
-                        patient_advice.append("Monitor your daily glucose readings closely and follow your meal plan.")
-                    elif fname == "BMI":
+                    if fname == "HbA1c" and float(input_data.get("hba1cLevel", 0) or 0) >= 5.7:
+                        clinician_advice.append("Review the elevated HbA1c and confirm results using the applicable clinical protocol.")
+                        patient_advice.append("Ask your healthcare professional what this HbA1c result means and whether follow-up testing is appropriate.")
+                    elif fname == "Blood Glucose" and float(input_data.get("bloodGlucoseLevel", 0) or 0) >= 140:
+                        clinician_advice.append("Confirm glucose context and review the result using the applicable clinical protocol.")
+                        patient_advice.append("Discuss this glucose reading and its fasting or meal context with your healthcare professional.")
+                    elif fname == "BMI" and float(input_data.get("bmi", 0) or 0) >= 25:
                         clinician_advice.append("Discuss weight management strategies and nutritional counseling.")
                         patient_advice.append("Work on achieving a healthier weight through balanced nutrition and regular exercise.")
-                    elif fname == "Hypertension":
+                    elif fname == "Hypertension" and bool(input_data.get("hypertension")):
                         clinician_advice.append("Optimize blood pressure management and monitor for complications.")
                         patient_advice.append("Regularly check your blood pressure and reduce salt intake.")
-                    elif fname == "Smoking History":
-                        clinician_advice.append("Provide smoking cessation resources and support.")
-                        patient_advice.append("Quitting smoking is one of the most effective ways to reduce your diabetes risk.")
-                    elif fname == "Heart Disease":
+                    elif fname == "Smoking":
+                        # Smoking coefficients are a synthetic-data artifact and
+                        # should not drive patient-facing advice.
+                        continue
+                    elif fname == "Heart Disease" and bool(input_data.get("heartDisease")):
                         clinician_advice.append("Coordinate care with cardiology and manage cardiovascular risk factors.")
                         patient_advice.append("Manage your heart health as it is closely linked to diabetes risk.")
-                    elif fname == "Age":
+                    elif fname == "Age" and int(input_data.get("age", 0) or 0) >= 45:
                         clinician_advice.append("Consider age-related metabolic changes in the management plan.")
                         patient_advice.append("As you get older, it's more important to stay active and monitor your health.")
-            
-            gender_value = input_data.get('gender', 'Female')
-            gender_outside_training_distribution = gender_value not in ('Male', 'Female')
             
             result = {
                 "riskScore": risk_score,
@@ -803,18 +882,17 @@ def interpret_predictions_batch(model, scaler, features, input_data_list, cov_be
                 "factors": top_factors,
                 "clinicianAdvice": clinician_advice,
                 "patientAdvice": patient_advice,
-                "confidenceInterval": confidence_interval,
-                "modelConfidence": round(float(max(prob, 1 - prob)), 4),
                 "is_partial_data": len(imputed_fields_list[original_idx]) > 0,
                 "imputed_fields": imputed_fields_list[original_idx]
             }
-            if gender_outside_training_distribution:
-                result["warning"] = (
-                    f"Gender value '{gender_value}' was not present in the model's training data. "
-                    "The patient has been encoded as Female for this prediction. "
-                    "Results should be interpreted with caution for this demographic."
-                )
-            
+            try:
+                with open(MODEL_FILE, "rb") as model_file:
+                    model_version = hashlib.sha256(model_file.read()).hexdigest()[:16]
+            except OSError:
+                model_version = None
+            result["prediction_method"] = "ml_model"
+            result["model_version"] = model_version
+            result["fallback_used"] = False
             cache.set(input_data, result)
             results[original_idx] = result
             
@@ -879,8 +957,6 @@ def counterfactual_analysis(model, scaler, features, input_data, cov_beta=None):
             "riskCategory": r["riskCategory"],
             "factors": r.get("factors", []),
             "riskReduction": risk_reduction,
-            "confidenceInterval": r.get("confidenceInterval"),
-            "modelConfidence": r.get("modelConfidence"),
         })
 
     perturbation_results.sort(key=lambda x: x["riskReduction"], reverse=True)
@@ -1012,6 +1088,18 @@ if __name__ == "__main__":
             print(json.dumps(result))
     elif len(sys.argv) > 1 and sys.argv[1] == "daemon":
         model, scaler, features, cov_beta = get_model()
+        try:
+            with open(MODEL_FILE, "rb") as model_file:
+                model_version = hashlib.sha256(model_file.read()).hexdigest()[:16]
+        except OSError:
+            model_version = None
+        training_manifest = None
+        try:
+            with open(MODEL_FILE + ".manifest.json", "r", encoding="utf-8") as manifest_file:
+                training_manifest = json.load(manifest_file)
+        except (OSError, json.JSONDecodeError):
+            pass
+        print(json.dumps({"type": "ready", "model_loaded": model is not None, "model_version": model_version, "training_manifest": training_manifest}), flush=True)
         from app.utils.text_sanitizer import sanitize_text
         for line_bytes in sys.stdin.buffer:
             line_str = sanitize_text(line_bytes).strip()
@@ -1020,32 +1108,40 @@ if __name__ == "__main__":
             try:
                 request = json.loads(line_str)
                 request_id = request.get("requestId")
-                input_data = request.get("input")
+                request_type = request.get("type", "predict")
                 
-                if isinstance(input_data, list):
-                    validated_input = [
-                        validate_assessment_input(item)
-                        for item in input_data
-                        ]
-                    prediction = interpret_predictions_batch(
-                        model,
-                        scaler,
-                        features,
-                        validated_input,
-                        cov_beta,
-                    )
+                if request_type == "extract":
+                    from app.services.clinical_nlp import BioBERTClinicalExtractor
+                    extractor = BioBERTClinicalExtractor()
+                    text = request.get("text", "")
+                    # Sanitize text input securely using existing utility
+                    from app.utils.text_sanitizer import sanitize_text
+                    sanitized_text = sanitize_text(text)
+                    prediction = extractor.extract(sanitized_text)
                 else:
-                    validated_input = validate_assessment_input(
-                        input_data
+                    input_data = request.get("input")
+                    if isinstance(input_data, list):
+                        validated_input = [
+                            validate_assessment_input(item)
+                            for item in input_data
+                        ]
+                        prediction = interpret_predictions_batch(
+                            model,
+                            scaler,
+                            features,
+                            validated_input,
+                            cov_beta,
                         )
- 
-                    prediction = interpret_prediction(
-                        model,
-                        scaler,
-                        features,
-                        validated_input,
-                        cov_beta,
-                    )
+                    else:
+                        validated_input = validate_assessment_input(input_data)
+                        prediction = interpret_prediction(
+                            model,
+                            scaler,
+                            features,
+                            validated_input,
+                            cov_beta,
+                        )
+                
                 response = {
                     "requestId": request_id,
                     "prediction": prediction
@@ -1093,6 +1189,11 @@ if __name__ == "__main__":
         print(json.dumps(result))
     elif len(sys.argv) > 1 and sys.argv[1] == "train_and_evaluate":
         train_and_evaluate()
+    elif len(sys.argv) > 1 and sys.argv[1] == "verify":
+        model, scaler, features, cov_beta = get_model()
+        if model is None or scaler is None or not features or cov_beta is None:
+            raise SystemExit("Model verification failed.")
+        print("Model loaded and verified.", flush=True)
     elif len(sys.argv) > 1 and sys.argv[1] == "train":
         if not os.path.exists(DATA_FILE):
             print("Dataset not found. Creating synthetic dataset...")

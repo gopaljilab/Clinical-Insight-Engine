@@ -30,8 +30,8 @@ import MyHealth from "./pages/MyHealth";
 import PatientLogin from "./pages/PatientLogin";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { LoadingScreen } from "./components/LoadingScreen";
-import { fetchCsrfToken } from "./lib/apiClient";
 import { ThemeProvider } from "./components/ThemeProvider";
+import { fetchCsrfToken } from "./lib/apiClient";
 import { Loader2 } from "lucide-react";
 import "./i18n";
 

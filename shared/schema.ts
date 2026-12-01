@@ -1,11 +1,13 @@
 import { pgTable, text, serial, integer, boolean, timestamp, jsonb, doublePrecision, uuid, varchar, index } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
-import { z } from "zod";
+import { z } from "zod/v4";
 
 export type AssessmentFactor = {
   name: string;
   impact: "positive" | "negative";
   description: string;
+  logOdds?: number;
+  oddsRatio?: number;
 };
 
 export const assessments = pgTable(
@@ -30,6 +32,9 @@ export const assessments = pgTable(
     factors: jsonb("factors").$type<AssessmentFactor[]>().notNull(),
     confidenceInterval: jsonb("confidence_interval").$type<string | null>(),
     modelConfidence: doublePrecision("model_confidence"),
+    predictionMethod: text("prediction_method"),
+    modelVersion: text("model_version"),
+    fallbackUsed: boolean("fallback_used"),
 
     ownerId: uuid("owner_id").references(() => users.id),
     createdBy: text("created_by"),
@@ -53,18 +58,74 @@ export const assessments = pgTable(
 // Explicit insert schema for request-side fields.
 // Using drizzle-zod omit() triggers TS typing issues in this repo's current
 // drizzle/drizzle-zod versions.
+const optionalFiniteNumber = z.preprocess(
+  (value) => {
+    if (value === "" || value === undefined || value === null) return undefined;
+    if (typeof value === "string") {
+      const parsed = Number(value);
+      return Number.isNaN(parsed) ? value : parsed;
+    }
+    return value;
+  },
+  z.number().finite().optional(),
+);
+
 export const insertAssessmentSchema = z.object({
-  patientName: z.string().trim().min(1),
+  patientName: z.string().trim().min(1).optional(),
   gender: z.enum(["Male", "Female"]),
-  age: z.number().int().min(1).max(120),
+  age: z.preprocess(
+    (v) => {
+      if (v === "" || v === undefined || v === null) return undefined;
+      const n = Number(v);
+      return Number.isNaN(n) ? v : n;
+    },
+    z
+      .number({ error: (issue) => issue.input === undefined ? "Age is required." : "Age must be a valid number." })
+      .int("Age must be a whole number")
+      .min(1, "Age must be at least 1")
+      .max(120, "Age must be 120 or below")
+  ),
   hypertension: z.boolean().default(false),
   heartDisease: z.boolean().default(false),
   smokingHistory: z.enum(["never", "No Info", "current", "former"]),
-  bmi: z.number().min(10).max(60),
-  hba1cLevel: z.number().min(3).max(15),
-  bloodGlucoseLevel: z.number().min(50).max(400),
-  insulin: z.number().nullable().optional(),
-  skinThickness: z.number().nullable().optional(),
+  bmi: z.preprocess(
+    (v) => {
+      if (v === "" || v === undefined || v === null) return undefined;
+      const sanitized = typeof v === "string" ? v.replace(/,/g, ".") : v;
+      const n = Number(sanitized);
+      return Number.isNaN(n) ? v : n;
+    },
+    z
+      .number({ error: (issue) => issue.input === undefined ? "BMI is required." : "BMI must be a valid number." })
+      .min(10, "BMI must be at least 10")
+      .max(60, "BMI must be 60 or below")
+  ),
+  hba1cLevel: z.preprocess(
+    (v) => {
+      if (v === "" || v === undefined || v === null) return undefined;
+      const sanitized = typeof v === "string" ? v.replace(/,/g, ".") : v;
+      const n = Number(sanitized);
+      return Number.isNaN(n) ? v : n;
+    },
+    z
+      .number({ error: (issue) => issue.input === undefined ? "HbA1c level is required." : "HbA1c level must be a valid number." })
+      .min(3, "HbA1c must be at least 3")
+      .max(15, "HbA1c must be 15 or below")
+  ),
+  bloodGlucoseLevel: z.preprocess(
+    (v) => {
+      if (v === "" || v === undefined || v === null) return undefined;
+      const sanitized = typeof v === "string" ? v.replace(/,/g, ".") : v;
+      const n = Number(sanitized);
+      return Number.isNaN(n) ? v : n;
+    },
+    z
+      .number({ error: (issue) => issue.input === undefined ? "Blood glucose level is required." : "Blood glucose must be a valid number." })
+      .min(50, "Blood glucose must be at least 50")
+      .max(400, "Blood glucose must be 400 or below")
+  ),
+  insulin: optionalFiniteNumber,
+  skinThickness: optionalFiniteNumber,
   createdBy: z.string().email().optional(),
   clinicalNote: z.string().optional().nullable(),
   explainableInsights: z
@@ -210,8 +271,20 @@ export const patientUsers = pgTable("patient_users", {
 export type PatientUser = typeof patientUsers.$inferSelect;
 export type InsertPatientUser = typeof patientUsers.$inferInsert;
 
+export const patientEmailVerificationTokens = pgTable("patient_email_verification_tokens", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  patientUserId: uuid("patient_user_id")
+    .notNull()
+    .references(() => patientUsers.id),
+  verificationCode: varchar("verification_code", { length: 6 }).notNull(),
+  expiresAt: timestamp("expires_at").notNull(),
+  used: boolean("used").default(false),
+  attemptCount: integer("attempt_count").default(0),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
 export type ModelVersion = typeof modelVersions.$inferSelect;
-export type InsertModelVersion = typeof modelVersions.$inferInsert;
+export type InsertModelVersion = Pick<ModelVersion, "version"> & Partial<Omit<ModelVersion, "id" | "version" | "createdAt">>;
 
 export const insertUserSchema = z.object({
   fullName: z.string(),

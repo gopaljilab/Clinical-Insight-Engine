@@ -196,7 +196,8 @@ export function calculateClinicalFallback(input: unknown): PredictionResult | Pr
         : riskCategory === "MODERATE"
         ? ["Making positive dietary changes and staying active helps lower type 2 diabetes risk."]
         : ["Continue maintaining a healthy, balanced lifestyle and regular physical activity."],
-    confidenceInterval: `${Math.max(1, riskScore - 5)}% - ${Math.min(100, riskScore + 5)}%`,
-    modelConfidence: 0.95,
+    prediction_method: "rule_based",
+    model_version: null,
+    fallback_used: true,
   };
 }

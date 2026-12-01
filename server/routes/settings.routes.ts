@@ -15,7 +15,8 @@ const updateSettingsSchema = z.object({
 router.get("/", requireAuth, async (req, res) => {
   try {
     const db = getDb();
-    const userId = (req.user as any)?.id ?? req.session?.user?.id;
+    const userId = req.session.user?.id ?? (req.user as any)?.id;
+    if (!userId) return res.status(401).json({ message: "Authentication required" });
     const [user] = await db.select().from(users).where(eq(users.id, userId));
 
     if (!user) {
@@ -33,7 +34,8 @@ router.patch("/", requireAuth, validateDTO(updateSettingsSchema), async (req, re
     const { reportFrequency } = req.body;
     const db = getDb();
 
-    const userId = (req.user as any)?.id ?? req.session?.user?.id;
+    const userId = req.session.user?.id ?? (req.user as any)?.id;
+    if (!userId) return res.status(401).json({ message: "Authentication required" });
     const [updatedUser] = await db
       .update(users)
       .set({ reportFrequency })

@@ -17,14 +17,88 @@ interface QueuedEntry {
   abort: () => void;
 }
 
-/** A concurrency-limiting semaphore designed to throttle intensive Machine Learning inference tasks and manage server resource boundaries. */
-const DEFAULT_MAX_QUEUE_SIZE = 200;
+interface QueueNode {
+  entry: QueuedEntry;
+  next: QueueNode | null;
+  prev: QueueNode | null;
+}
 
+/** Linked list-based queue with O(1) enqueue/dequeue/remove operations. */
+class LinkedQueue {
+  private head: QueueNode | null = null;
+  private tail: QueueNode | null = null;
+  private _length = 0;
+
+  enqueue(entry: QueuedEntry): void {
+    const node: QueueNode = { entry, next: null, prev: null };
+    if (!this.tail) {
+      this.head = this.tail = node;
+    } else {
+      node.prev = this.tail;
+      this.tail.next = node;
+      this.tail = node;
+    }
+    this._length++;
+  }
+
+  dequeue(): QueuedEntry | null {
+    if (!this.head) return null;
+    const node = this.head;
+    this.head = node.next;
+    if (this.head) this.head.prev = null;
+    else this.tail = null;
+    this._length--;
+    return node.entry;
+  }
+
+  remove(entry: QueuedEntry): boolean {
+    let current = this.head;
+    while (current) {
+      if (current.entry === entry) {
+        if (current.prev) current.prev.next = current.next;
+        else this.head = current.next;
+        if (current.next) current.next.prev = current.prev;
+        else this.tail = current.prev;
+        this._length--;
+        return true;
+      }
+      current = current.next;
+    }
+    return false;
+  }
+
+  clear(): QueuedEntry[] {
+    const entries: QueuedEntry[] = [];
+    let current = this.head;
+    while (current) {
+      entries.push(current.entry);
+      current = current.next;
+    }
+    this.head = this.tail = null;
+    this._length = 0;
+    return entries;
+  }
+
+  get length(): number {
+    return this._length;
+  }
+}
+
+/** A concurrency-limiting semaphore with bounded queue, backpressure, and metrics. */
 export class SimpleSemaphore {
   private activeCount = 0;
-  private queue: QueuedEntry[] = [];
+  private queue: LinkedQueue;
+  private maxQueueSize: number;
+  private rejectedCount = 0;
+  private totalProcessed = 0;
+  private totalTimeouts = 0;
+  private totalWaitTime = 0;
+  private waitTimeSamples = 0;
 
-  constructor(private maxConcurrency: number, private maxQueueSize: number = DEFAULT_MAX_QUEUE_SIZE) {}
+  constructor(private maxConcurrency: number, maxQueueSize: number = 100) {
+    this.queue = new LinkedQueue();
+    this.maxQueueSize = maxQueueSize;
+  }
 
   async acquire(timeoutMs?: number): Promise<() => void> {
     if (this.activeCount < this.maxConcurrency) {
@@ -33,21 +107,34 @@ export class SimpleSemaphore {
     }
 
     if (this.queue.length >= this.maxQueueSize) {
-      return Promise.reject(new Error("Semaphore queue full — too many pending requests"));
+      this.rejectedCount++;
+      const err = new Error(
+        `Server is busy. ${this.queue.length} requests waiting, ` +
+        `${this.activeCount} active. Please try again later.`
+      ) as Error & { statusCode: number; retryAfter: number };
+      err.statusCode = 503;
+      err.retryAfter = Math.min(30, this.queue.length);
+      throw err;
     }
+
+    const enqueuedAt = Date.now();
 
     return new Promise<() => void>((resolve, reject) => {
       const entry: QueuedEntry = {
-        execute: () => resolve(() => this.release()),
+        execute: () => {
+          this.totalWaitTime += Date.now() - enqueuedAt;
+          this.waitTimeSamples++;
+          this.totalProcessed++;
+          resolve(() => this.release());
+        },
         abort: () => reject(new Error("Semaphore acquisition aborted")),
       };
-      this.queue.push(entry);
+      this.queue.enqueue(entry);
 
       if (timeoutMs && timeoutMs > 0) {
         setTimeout(() => {
-          const idx = this.queue.indexOf(entry);
-          if (idx !== -1) {
-            this.queue.splice(idx, 1);
+          if (this.queue.remove(entry)) {
+            this.totalTimeouts++;
             reject(new Error("Semaphore acquisition timed out"));
           }
         }, timeoutMs);
@@ -57,7 +144,7 @@ export class SimpleSemaphore {
 
   release(): void {
     this.activeCount--;
-    const next = this.queue.shift();
+    const next = this.queue.dequeue();
     if (next) {
       this.activeCount++;
       next.execute();
@@ -73,12 +160,38 @@ export class SimpleSemaphore {
     }
   }
 
+  drain(reason: string): void {
+    const entries = this.queue.clear();
+    for (const entry of entries) {
+      entry.abort();
+    }
+  }
+
   get pending(): number {
     return this.queue.length;
   }
 
   get active(): number {
     return this.activeCount;
+  }
+
+  get totalRejected(): number {
+    return this.rejectedCount;
+  }
+
+  getMetrics() {
+    return {
+      activeCount: this.activeCount,
+      queueLength: this.queue.length,
+      maxQueueSize: this.maxQueueSize,
+      maxConcurrency: this.maxConcurrency,
+      totalProcessed: this.totalProcessed,
+      totalRejected: this.rejectedCount,
+      totalTimeouts: this.totalTimeouts,
+      averageWaitTimeMs: this.waitTimeSamples > 0
+        ? Math.round(this.totalWaitTime / this.waitTimeSamples)
+        : 0,
+    };
   }
 }
 
@@ -96,6 +209,8 @@ export function getRetryBackoffFactor(): number {
 
 const maxConcurrency = parseInt(process.env.ML_MAX_CONCURRENCY || "2", 10);
 const mlConcurrency = new SimpleSemaphore(maxConcurrency);
+
+export { mlConcurrency };
 
 /**
  * Tracks currently running inference requests to prevent
@@ -153,7 +268,7 @@ export let isPythonAvailable = true;
 export function checkPythonAvailability() {
   execFile(getPythonExecutable(), ["--version"], { timeout: 2000 }, (error) => {
     if (error) {
-      logger.warn("Python executable not found or unresponsive. Falling back to clinical rule-based model globally.");
+      logger.warn("Python executable not found or unresponsive; ML inference is unavailable.");
       isPythonAvailable = false;
     } else {
       isPythonAvailable = true;
@@ -171,6 +286,8 @@ export interface PredictionResult {
     name: string;
     impact: "positive" | "negative";
     description: string;
+    logOdds?: number;
+    oddsRatio?: number;
   }>;
   clinicianAdvice: string[];
   patientAdvice: string[];
@@ -178,11 +295,17 @@ export interface PredictionResult {
   modelConfidence?: number;
   error?: string;
   disclaimer?: string;
+  prediction_method?: "ml_model" | "rule_based";
+  model_version?: string | null;
+  fallback_used?: boolean;
+}
+
+function ruleBasedModeEnabled(): boolean {
+  return process.env.PREDICTION_MODE === "rule-based";
 }
 
 import { calculateClinicalFallback } from "./clinicalFallback";
 export { calculateClinicalFallback };
-
 
 interface PendingRequest {
   resolve: (value: PredictionResult | PredictionResult[]) => void;
@@ -211,6 +334,11 @@ class PythonDaemonManager {
   private lastFailureTime = 0;
   private daemonStartTime = 0;
   private lastCrashTime = 0;
+  private modelVersion: string | null = null;
+  private modelLoaded = false;
+  private trainingManifest: Record<string, unknown> | null = null;
+  private readinessWaiters = new Set<(loaded: boolean) => void>();
+  private readinessPromise: Promise<boolean> | null = null;
 
   private init() {
     if (this.process) return;
@@ -239,6 +367,18 @@ class PythonDaemonManager {
         if (!trimmed) return;
         const response = JSON.parse(trimmed);
         const { requestId, prediction, error } = response;
+        if (response.type === "ready") {
+          this.modelLoaded = response.model_loaded === true;
+          this.modelVersion = typeof response.model_version === "string" ? response.model_version : null;
+          this.trainingManifest = response.training_manifest && typeof response.training_manifest === "object"
+            ? response.training_manifest as Record<string, unknown>
+            : null;
+          if (!this.modelLoaded) logger.error("Python inference backend started without a loadable model artifact");
+          for (const resolve of this.readinessWaiters) resolve(this.modelLoaded);
+          this.readinessWaiters.clear();
+          this.readinessPromise = null;
+          return;
+        }
         if (!requestId) return;
 
         const pending = this.pendingRequests.get(requestId);
@@ -248,6 +388,8 @@ class PythonDaemonManager {
           if (error) {
             pending.reject(new Error(error));
           } else {
+            const first = Array.isArray(prediction) ? prediction[0] : prediction;
+            if (typeof first?.model_version === "string") this.modelVersion = first.model_version;
             pending.resolve(prediction);
           }
         }
@@ -276,6 +418,7 @@ class PythonDaemonManager {
     this.process.on("error", errorHandler);
 
     this.daemonStatus = 'running';
+    this.modelLoaded = false;
     this.daemonStartTime = Date.now();
     this.restartAttempts = 0;
     this.circuitBreakerFailures = 0;
@@ -284,6 +427,10 @@ class PythonDaemonManager {
   }
 
   private cleanup() {
+    this.modelLoaded = false;
+    for (const resolve of this.readinessWaiters) resolve(false);
+    this.readinessWaiters.clear();
+    this.readinessPromise = null;
     if (this.rl) {
       this.rl.close();
       this.rl = null;
@@ -319,14 +466,10 @@ class PythonDaemonManager {
       pending.reject(new Error("Python daemon crashed."));
     }
 
-    if (this.restartAttempts > this.maxRestartAttempts) {
-      logger.error(
-        `Python daemon crashed ${this.restartAttempts} times consecutively. ` +
-        `Giving up. Falling back to JS-based predictions.`
-      );
-      this.daemonStatus = 'crashed';
-      this.fallbackMode = true;
-      this.isRestarting = false;
+    this.restartAttempts++;
+    if (this.restartAttempts > MAX_DAEMON_RESTART_ATTEMPTS) {
+      logger.error({ attempts: this.restartAttempts }, "Python daemon exceeded max restart attempts — giving up");
+      mlConcurrency.drain("ML daemon permanently unavailable. Retry later.");
       return;
     }
 
@@ -366,6 +509,9 @@ class PythonDaemonManager {
   public getStatus() {
     return {
       daemonStatus: this.daemonStatus,
+      modelVersion: this.modelVersion,
+      trainingManifest: this.trainingManifest,
+      modelLoaded: this.modelLoaded,
       circuitBreakerState: this.circuitBreakerState,
       restartAttempts: this.restartAttempts,
       maxRestartAttempts: this.maxRestartAttempts,
@@ -376,6 +522,26 @@ class PythonDaemonManager {
       lastCrashTime: this.lastCrashTime ? new Date(this.lastCrashTime).toISOString() : null,
       pendingRequests: this.pendingRequests.size,
     };
+  }
+
+  public async checkReadiness(timeoutMs = 30000): Promise<boolean> {
+    if (this.modelLoaded) return true;
+    if (this.readinessPromise) return this.readinessPromise;
+    this.init();
+    if (!this.process) return false;
+    this.readinessPromise = new Promise<boolean>((resolve) => {
+      const timer = setTimeout(() => {
+        this.readinessWaiters.delete(finish);
+        this.readinessPromise = null;
+        resolve(false);
+      }, timeoutMs);
+      const finish = (loaded: boolean) => {
+        clearTimeout(timer);
+        resolve(loaded);
+      };
+      this.readinessWaiters.add(finish);
+    });
+    return this.readinessPromise;
   }
 
   public async predict(input: unknown): Promise<PredictionResult> {
@@ -438,14 +604,34 @@ class PythonDaemonManager {
     });
   }
 
-  public enableFallbackMode() {
-    this.fallbackMode = true;
-    this.daemonStatus = 'crashed';
-    logger.warn("ML daemon fallback mode enabled — using JS-based predictions");
-  }
+  public async extract(text: string): Promise<ClinicalAnalysisResult> {
+    this.init();
 
-  public isInFallbackMode(): boolean {
-    return this.fallbackMode;
+    if (!this.process || !this.process.stdin) {
+      throw new Error("Python daemon is not running.");
+    }
+
+    const requestId = randomUUID();
+
+    return new Promise<ClinicalAnalysisResult>((resolve, reject) => {
+      const timeoutId = setTimeout(() => {
+        if (this.pendingRequests.has(requestId)) {
+          this.pendingRequests.delete(requestId);
+          reject(new Error("Clinical analysis timed out."));
+        }
+      }, getRequestTimeout());
+
+      this.pendingRequests.set(requestId, { resolve: resolve as any, reject, timeoutId });
+
+      const payload = JSON.stringify({ requestId, type: "extract", text });
+      this.process!.stdin!.write(payload + "\n", (err) => {
+        if (err) {
+          clearTimeout(timeoutId);
+          this.pendingRequests.delete(requestId);
+          reject(err);
+        }
+      });
+    });
   }
 
   public shutdown() {
@@ -464,6 +650,92 @@ export interface InferenceOptions {
   throwOnFailure?: boolean;
 }
 
+export interface ClinicalAnalysisResult {
+  symptoms: string[];
+  medications: string[];
+  model_name: string;
+}
+
+/**
+ * Optimized rule-based clinical fallback matcher for extracting symptoms and medications when Python is unavailable.
+ */
+export function clinicalAnalysisFallback(text: string): ClinicalAnalysisResult {
+  const symptoms = [
+    "polyuria", "polydipsia", "polyphagia", "weight loss", "fatigue", "blurred vision", 
+    "blurry vision", "numbness", "tingling", "slow healing sores", "frequent infections",
+    "cough", "fever", "pain", "dyspnea", "shortness of breath", "nausea", "vomiting", 
+    "headache", "dizziness", "weakness", "lethargy"
+  ];
+  const medications = [
+    "metformin", "insulin", "glipizide", "glyburide", "pioglitazone", 
+    "lisinopril", "atorvastatin", "amlodipine", "metoprolol", "aspirin", 
+    "albuterol", "gabapentin", "levothyroxine", "ibuprofen", "acetaminophen"
+  ];
+  
+  const textLower = text.toLowerCase();
+  const matchedSymptoms = symptoms.filter(s => new RegExp(`\\b${s}\\b`, 'i').test(textLower));
+  const matchedMedications = medications.filter(m => new RegExp(`\\b${m}\\b`, 'i').test(textLower));
+  
+  return {
+    symptoms: matchedSymptoms.sort(),
+    medications: matchedMedications.sort(),
+    model_name: "rule-based-fallback"
+  };
+}
+
+/**
+ * Runs clinical Note Analysis (entity extraction) through the Python daemon with fallback.
+ */
+export async function runClinicalAnalysis(
+  text: string,
+  options: InferenceOptions = {}
+): Promise<{ result: ClinicalAnalysisResult; isFallback: boolean }> {
+  const { throwOnFailure = false } = options;
+  const release = await mlConcurrency.acquire(getRequestTimeout());
+  let attempt = 0;
+
+  try {
+    while (true) {
+      attempt++;
+      try {
+        const result = await pythonDaemon.extract(text);
+        return { result, isFallback: false };
+      } catch (error: any) {
+        const isTimeout = error.message?.includes("timed out") || error.message?.includes("Timeout");
+        const isConnection =
+          error.message?.includes("connection") ||
+          error.message?.includes("ECONNREFUSED") ||
+          error.message?.includes("not running") ||
+          error.message?.includes("crashed");
+
+        const shouldRetry = isTimeout || isConnection;
+        const maxRetries = getMaxRetries();
+        const backoffFactor = getRetryBackoffFactor();
+
+        if (shouldRetry && attempt <= maxRetries) {
+          const delay = 1000 * Math.pow(backoffFactor, attempt - 1);
+          logger.info(
+            { attempt, maxRetries, delay, err: error.message },
+            `Retrying clinical analysis (attempt ${attempt}/${maxRetries}) after ${delay}ms`
+          );
+          await new Promise((resolve) => setTimeout(resolve, delay));
+          continue;
+        }
+
+        throw error;
+      }
+    }
+  } catch (error: any) {
+    if (throwOnFailure) {
+      throw error;
+    }
+    logger.warn({ err: error }, "Clinical analysis failed, using clinical fallback");
+    return { result: clinicalAnalysisFallback(text), isFallback: true };
+  } finally {
+    release();
+  }
+}
+
 /**
  * Runs a single clinical assessment inference through the Python daemon with semaphore limits, falling back to rule-based analysis on failure.
  * @param input - The input parameter.
@@ -477,8 +749,14 @@ export async function runAssessmentInference(
   options: InferenceOptions = {}
 ): Promise<{ prediction: PredictionResult; isFallback: boolean }> {
   const { throwOnFailure = false } = options;
+  if (ruleBasedModeEnabled()) {
+    if (throwOnFailure) {
+      throw Object.assign(new Error("Rule-based inference is not allowed for strict ML inference."), { statusCode: 503 });
+    }
+    return { prediction: calculateClinicalFallback(input) as PredictionResult, isFallback: true };
+  }
   const release = await mlConcurrency.acquire(getRequestTimeout());
-  const docId = documentId ?? (input as any)?.id ?? (input as any)?.patientName ?? "unknown";
+  const docId = documentId ?? (input as any)?.id ?? "unknown";
   let attempt = 0;
 
   try {
@@ -486,6 +764,11 @@ export async function runAssessmentInference(
       attempt++;
       try {
         const prediction = await pythonDaemon.predict(input);
+        delete prediction.modelConfidence;
+        delete prediction.confidenceInterval;
+        prediction.prediction_method = "ml_model";
+        prediction.fallback_used = false;
+        prediction.model_version = prediction.model_version || process.env.MODEL_VERSION || null;
         return { prediction, isFallback: false };
       } catch (error: any) {
         const isTimeout = error.message?.includes("timed out") || error.message?.includes("Timeout");
@@ -524,10 +807,15 @@ export async function runAssessmentInference(
       throw new Error("Clinical assessment timed out.");
     }
     if (throwOnFailure) {
-      throw error;
+      logger.error({ err: error }, "ML inference failed in strict inference mode");
+      throw Object.assign(new Error("ML inference service is unavailable. Please retry shortly."), { statusCode: 503 });
     }
-    logger.warn({ err: error }, "ML prediction failed, using clinical fallback");
-    return { prediction: calculateClinicalFallback(input) as PredictionResult, isFallback: true };
+    if (ruleBasedModeEnabled()) {
+      logger.warn({ err: error }, "ML inference unavailable; explicit rule-based mode is active");
+      return { prediction: calculateClinicalFallback(input) as PredictionResult, isFallback: true };
+    }
+    logger.error({ err: error }, "ML inference unavailable; no prediction returned");
+    throw Object.assign(new Error("ML inference service is unavailable. Please retry shortly."), { statusCode: 503 });
   } finally {
     release();
   }
@@ -546,6 +834,12 @@ export async function runAssessmentInferenceBatch(
   options: InferenceOptions = {}
 ): Promise<{ predictions: PredictionResult[]; isFallback: boolean }> {
   const { throwOnFailure = false } = options;
+  if (ruleBasedModeEnabled()) {
+    if (throwOnFailure) {
+      throw Object.assign(new Error("Rule-based inference is not allowed for strict ML inference."), { statusCode: 503 });
+    }
+    return { predictions: inputs.map(input => calculateClinicalFallback(input)) as PredictionResult[], isFallback: true };
+  }
   const release = await mlConcurrency.acquire(getRequestTimeout());
   const docId = documentId ?? "batch";
   let attempt = 0;
@@ -555,6 +849,13 @@ export async function runAssessmentInferenceBatch(
       attempt++;
       try {
         const predictions = await pythonDaemon.predictBatch(inputs);
+        predictions.forEach((prediction) => {
+          delete prediction.modelConfidence;
+          delete prediction.confidenceInterval;
+          prediction.prediction_method = "ml_model";
+          prediction.fallback_used = false;
+          prediction.model_version = prediction.model_version || process.env.MODEL_VERSION || null;
+        });
         return { predictions, isFallback: false };
       } catch (error: any) {
         const isTimeout = error.message?.includes("timed out") || error.message?.includes("Timeout");
@@ -593,11 +894,16 @@ export async function runAssessmentInferenceBatch(
       throw new Error("Clinical assessment timed out.");
     }
     if (throwOnFailure) {
-      throw error;
+      logger.error({ err: error }, "ML batch inference failed in strict inference mode");
+      throw Object.assign(new Error("ML inference service is unavailable. Please retry shortly."), { statusCode: 503 });
     }
-    logger.warn({ err: error }, "ML batch prediction failed, using clinical fallback");
-    const predictions = inputs.map(input => calculateClinicalFallback(input)) as PredictionResult[];
-    return { predictions, isFallback: true };
+    if (ruleBasedModeEnabled()) {
+      logger.warn({ err: error }, "ML batch inference unavailable; explicit rule-based mode is active");
+      const predictions = inputs.map(input => calculateClinicalFallback(input)) as PredictionResult[];
+      return { predictions, isFallback: true };
+    }
+    logger.error({ err: error }, "ML batch inference unavailable; no predictions returned");
+    throw Object.assign(new Error("ML inference service is unavailable. Please retry shortly."), { statusCode: 503 });
   } finally {
     release();
   }
@@ -609,4 +915,5 @@ export const MLService = {
   generateRequestFingerprint,
   runAssessmentInference,
   runAssessmentInferenceBatch,
+  runClinicalAnalysis,
 };

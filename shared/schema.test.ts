@@ -19,6 +19,34 @@ describe("insertAssessmentSchema", () => {
     expect(result.success).toBe(true);
   });
 
+  it("supports optional insulin and skin thickness form values", () => {
+    const formSchema = insertAssessmentSchema.pick({
+      insulin: true,
+      skinThickness: true,
+    });
+    const result = formSchema.safeParse({ insulin: "80", skinThickness: "20" });
+
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data).toEqual({ insulin: 80, skinThickness: 20 });
+    }
+  });
+
+  it("allows blank optional insulin and skin thickness fields", () => {
+    const result = insertAssessmentSchema.safeParse({
+      ...validAssessment,
+      insulin: "",
+      skinThickness: "",
+    });
+
+    expect(result.success).toBe(true);
+  });
+
+  it("rejects non-finite optional insulin and skin thickness values", () => {
+    expect(insertAssessmentSchema.safeParse({ ...validAssessment, insulin: Infinity }).success).toBe(false);
+    expect(insertAssessmentSchema.safeParse({ ...validAssessment, skinThickness: "Infinity" }).success).toBe(false);
+  });
+
   it("rejects age outside allowed clinical range", () => {
     const result = insertAssessmentSchema.safeParse({
       ...validAssessment,
@@ -27,7 +55,7 @@ describe("insertAssessmentSchema", () => {
 
     expect(result.success).toBe(false);
     if (!result.success) {
-      expect(result.error.issues[0]?.message).toMatch(/greater than or equal to 1/);
+      expect(result.error.issues[0]?.message).toBe("Age must be at least 1");
     }
   });
 
@@ -39,7 +67,7 @@ describe("insertAssessmentSchema", () => {
 
     expect(result.success).toBe(false);
     if (!result.success) {
-      expect(result.error.issues[0]?.message).toMatch(/greater than or equal to 10/);
+      expect(result.error.issues[0]?.message).toBe("BMI must be at least 10");
     }
   });
 
@@ -51,7 +79,7 @@ describe("insertAssessmentSchema", () => {
 
     expect(result.success).toBe(false);
     if (!result.success) {
-      expect(result.error.issues[0]?.message).toMatch(/greater than or equal to 50/);
+      expect(result.error.issues[0]?.message).toBe("Blood glucose must be at least 50");
     }
   });
 
@@ -64,19 +92,16 @@ describe("insertAssessmentSchema", () => {
     expect(result.success).toBe(false);
   });
 
-  it("rejects missing patient name as required", () => {
+  it("accepts an omitted patient name", () => {
     const result = insertAssessmentSchema.safeParse({
       ...validAssessment,
       patientName: undefined,
     });
 
-    expect(result.success).toBe(false);
-    if (!result.success) {
-      expect(result.error.issues[0]?.message).toBe("Required");
-    }
+    expect(result.success).toBe(true);
   });
 
-  it("rejects empty age string with 'required' error", () => {
+  it("rejects empty age string with a field-specific required error", () => {
     const result = insertAssessmentSchema.safeParse({
       ...validAssessment,
       age: "",
@@ -84,11 +109,11 @@ describe("insertAssessmentSchema", () => {
 
     expect(result.success).toBe(false);
     if (!result.success) {
-      expect(result.error.issues[0]?.message).toBe("Expected number, received string");
+      expect(result.error.issues[0]?.message).toBe("Age is required.");
     }
   });
 
-  it("rejects empty BMI string with 'required' error", () => {
+  it("rejects empty BMI string with a field-specific required error", () => {
     const result = insertAssessmentSchema.safeParse({
       ...validAssessment,
       bmi: "",
@@ -96,11 +121,11 @@ describe("insertAssessmentSchema", () => {
 
     expect(result.success).toBe(false);
     if (!result.success) {
-      expect(result.error.issues[0]?.message).toBe("Expected number, received string");
+      expect(result.error.issues[0]?.message).toBe("BMI is required.");
     }
   });
 
-  it("rejects empty HbA1c string with 'required' error", () => {
+  it("rejects empty HbA1c string with a field-specific required error", () => {
     const result = insertAssessmentSchema.safeParse({
       ...validAssessment,
       hba1cLevel: "",
@@ -108,11 +133,11 @@ describe("insertAssessmentSchema", () => {
 
     expect(result.success).toBe(false);
     if (!result.success) {
-      expect(result.error.issues[0]?.message).toBe("Expected number, received string");
+      expect(result.error.issues[0]?.message).toBe("HbA1c level is required.");
     }
   });
 
-  it("rejects empty blood glucose string with 'required' error", () => {
+  it("rejects empty blood glucose string with a field-specific required error", () => {
     const result = insertAssessmentSchema.safeParse({
       ...validAssessment,
       bloodGlucoseLevel: "",
@@ -120,7 +145,7 @@ describe("insertAssessmentSchema", () => {
 
     expect(result.success).toBe(false);
     if (!result.success) {
-      expect(result.error.issues[0]?.message).toBe("Expected number, received string");
+      expect(result.error.issues[0]?.message).toBe("Blood glucose level is required.");
     }
   });
 
@@ -132,7 +157,7 @@ describe("insertAssessmentSchema", () => {
 
     expect(result.success).toBe(false);
     if (!result.success) {
-      expect(result.error.issues[0]?.message).toBe("Number must be greater than or equal to 1");
+      expect(result.error.issues[0]?.message).toBe("Age must be at least 1");
     }
   });
 });

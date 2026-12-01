@@ -33,8 +33,8 @@ export async function authenticateBatchOperation(
     }
 
     // 2. Verify user is verified (email confirmed, etc)
-    const isVerified = Boolean(req.session?.user?.emailVerified ?? (req.session?.user as any)?.verified);
-    if (!isVerified) {
+    const verified = Boolean(req.session.user.verified ?? req.session.user.emailVerified);
+    if (!verified) {
       logger.warn(
         { userId: req.session.user.id, email: req.session.user.email },
         "Batch operation attempted by unverified user"
@@ -84,14 +84,13 @@ export async function authenticateBatchOperation(
     (req as any).validatedUser = {
       id: req.session.user.id,
       email: req.session.user.email,
-      verified: isVerified,
+      verified,
     };
 
     next();
   } catch (err) {
     logger.error({ err, userId: req.session?.user?.id }, "Error in batch auth middleware");
     res.status(500).json({ message: "Internal server error" });
-    return;
   }
 }
 
