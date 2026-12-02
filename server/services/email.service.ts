@@ -1,4 +1,5 @@
 import nodemailer, { type Transporter } from "nodemailer";
+import { sendViaResend } from "../email";
 
 interface EmailOptions {
   to: string;
@@ -12,10 +13,14 @@ class EmailService {
   constructor() {
     // For production, these should be configured via environment variables.
     // We'll fallback to a mock transport for development if not provided.
-    if (process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS) {
+    const smtpHost = process.env.SMTP_HOST?.trim();
+    const isPlaceholderHost =
+      smtpHost && ["smtp.example.com", "smtp.ethereal.email"].includes(smtpHost.toLowerCase());
+
+    if (smtpHost && !isPlaceholderHost && process.env.SMTP_USER && process.env.SMTP_PASS) {
       this.transporter = nodemailer.createTransport({
-        host: process.env.SMTP_HOST,
-        port: parseInt(process.env.SMTP_PORT || "587"),
+        host: smtpHost,
+        port: parseInt(process.env.SMTP_PORT || "587", 10),
         secure: process.env.SMTP_SECURE === "true",
         auth: {
           user: process.env.SMTP_USER,
@@ -33,8 +38,18 @@ class EmailService {
 
   async sendEmail(options: EmailOptions): Promise<void> {
     try {
+      if (process.env.NODE_ENV === "production" && process.env.RESEND_API_KEY?.trim()) {
+        const sent = await sendViaResend(options);
+        if (sent) {
+          return;
+        }
+      }
+
       const info = await this.transporter.sendMail({
-        from: process.env.SMTP_FROM || '"Clinical Insight Engine" <noreply@example.com>',
+        from:
+          process.env.SMTP_FROM ||
+          process.env.EMAIL_FROM ||
+          '"Clinical Insight Engine" <noreply@example.com>',
         to: options.to,
         subject: options.subject,
         html: options.html,

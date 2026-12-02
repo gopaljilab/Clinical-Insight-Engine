@@ -1,22 +1,51 @@
 /**
- * Email service for the Clinical Insight Engine using Resend.
+ * Email service for the Clinical Insight Engine.
  *
  * Development: prints OTP to the server console and uses mock sending.
- * Production: sends via Resend API.
+ * Production: sends via Resend API when RESEND_API_KEY is configured,
+ * with fallback to configured SMTP (nodemailer).
  */
 
-import nodemailer from 'nodemailer';
+import nodemailer from "nodemailer";
+import { Resend } from "resend";
 import { logger } from "./logger";
 
-const FROM_ADDRESS = process.env.EMAIL_FROM || "noreply@clinicalinsight.dev";
-const transporter = nodemailer.createTransport({
-  host: process.env.SMTP_HOST || 'smtp.ethereal.email',
-  port: parseInt(process.env.SMTP_PORT || '587', 10),
-  auth: {
-    user: process.env.SMTP_USER,
-    pass: process.env.SMTP_PASS,
-  },
-});
+const DEFAULT_FROM_ADDRESS = "noreply@clinicalinsight.dev";
+const RESEND_SANDBOX_FROM = "Clinical Insight Engine <onboarding@resend.dev>";
+const PLACEHOLDER_SMTP_HOSTS = new Set(["smtp.example.com", "smtp.ethereal.email"]);
+
+function getFromAddress(): string {
+  return (
+    process.env.EMAIL_FROM?.trim() ||
+    process.env.RESEND_FROM?.trim() ||
+    DEFAULT_FROM_ADDRESS
+  );
+}
+
+function getResendApiKey(): string | undefined {
+  const key = process.env.RESEND_API_KEY?.trim();
+  return key ? key : undefined;
+}
+
+function getSmtpConfig() {
+  const host = process.env.SMTP_HOST?.trim();
+  const user = process.env.SMTP_USER?.trim();
+  const pass = process.env.SMTP_PASS?.trim();
+  const parsedPort = parseInt(process.env.SMTP_PORT || "587", 10);
+  const port = Number.isFinite(parsedPort) ? parsedPort : 587;
+  const secure = process.env.SMTP_SECURE === "true" || port === 465;
+
+  return { host, user, pass, port, secure };
+}
+
+function isUsableSmtpConfig(smtp: ReturnType<typeof getSmtpConfig>): boolean {
+  return Boolean(
+    smtp.host &&
+      !PLACEHOLDER_SMTP_HOSTS.has(smtp.host.toLowerCase()) &&
+      smtp.user &&
+      smtp.pass
+  );
+}
 
 // Support test mock reference
 if (typeof globalThis !== "undefined" && !("mockResendSend" in globalThis)) {
@@ -29,7 +58,7 @@ if (typeof globalThis !== "undefined" && !("mockResendSend" in globalThis)) {
 interface EmailOptions {
   to: string;
   subject: string;
-  text: string;
+  text?: string;
   html?: string;
 }
 
@@ -45,9 +74,20 @@ export function validateEmailConfig(): void {
     return;
   }
 
-  if (!process.env.SMTP_HOST || !process.env.SMTP_USER || !process.env.SMTP_PASS) {
+  const resendApiKey = getResendApiKey();
+  const smtp = getSmtpConfig();
+  const hasCompleteSmtp = Boolean(smtp.host && smtp.user && smtp.pass);
+
+  if (!resendApiKey && !hasCompleteSmtp) {
     throw new EmailConfigurationError(
-      `Missing required SMTP environment variables in production.`
+      "Missing required email environment variables in production. Set RESEND_API_KEY or SMTP_HOST, SMTP_USER, and SMTP_PASS."
+    );
+  }
+
+  if (!resendApiKey && smtp.host && PLACEHOLDER_SMTP_HOSTS.has(smtp.host.toLowerCase())) {
+    logger.warn(
+      { smtpHost: smtp.host },
+      "SMTP_HOST appears to be a placeholder host and RESEND_API_KEY is unset; outgoing emails will fail in production"
     );
   }
 }
@@ -60,28 +100,90 @@ function logDevOtp(email: string, code: string): void {
 }
 
 /**
- * Sends an email using nodemailer.
- * Returns true when delivery succeeds (or in dev mock mode), false on failure.
+ * Send an HTML/text email using Resend. Retries once with Resend's onboarding
+ * sender if the configured domain is not verified yet on Resend.
  */
-async function sendEmail(options: EmailOptions): Promise<boolean> {
-  const isProduction = process.env.NODE_ENV === "production";
-
-  if (!process.env.SMTP_HOST && isProduction) {
-    logger.error(
-      { to: options.to, subject: options.subject },
-      "Email not sent — SMTP_HOST is not configured"
-    );
+export async function sendViaResend(options: EmailOptions): Promise<boolean> {
+  const apiKey = getResendApiKey();
+  if (!apiKey) {
     return false;
   }
 
-  if (!isProduction) {
-    logger.info({ email: options }, "DEV MOCK EMAIL (not sent via API)");
-    return true; // Mock success in dev
+  const from = getFromAddress();
+  const contentPayload = options.html
+    ? { html: options.html, ...(options.text ? { text: options.text } : {}) }
+    : { text: options.text ?? "" };
+
+  const attempt = async (sender: string) => {
+    try {
+      const resend = new Resend(apiKey);
+      const { data, error } = await resend.emails.send({
+        from: sender,
+        to: options.to,
+        subject: options.subject,
+        ...contentPayload,
+      });
+      if (error) {
+        logger.error(
+          { err: error, from: sender, to: options.to, subject: options.subject },
+          "Resend API failed to send email"
+        );
+        return { ok: false as const, error };
+      }
+      logger.info(
+        { emailId: data?.id, to: options.to, subject: options.subject },
+        "Email sent successfully via Resend"
+      );
+      return { ok: true as const };
+    } catch (err) {
+      logger.error(
+        { err, from: sender, to: options.to, subject: options.subject },
+        "Exception while sending email via Resend"
+      );
+      return { ok: false as const, error: undefined };
+    }
+  };
+
+  const first = await attempt(from);
+  if (first.ok) {
+    return true;
+  }
+
+  const isUnverifiedDomainError =
+    first.error?.statusCode === 403 &&
+    typeof first.error?.message === "string" &&
+    first.error.message.toLowerCase().includes("domain is not verified");
+
+  if (isUnverifiedDomainError && !from.toLowerCase().includes("@resend.dev")) {
+    logger.warn(
+      { configuredFrom: from, fallbackFrom: RESEND_SANDBOX_FROM },
+      "Configured EMAIL_FROM domain is not verified on Resend; retrying with onboarding@resend.dev"
+    );
+    const fallback = await attempt(RESEND_SANDBOX_FROM);
+    return fallback.ok;
+  }
+
+  return false;
+}
+
+async function sendViaSmtp(options: EmailOptions): Promise<boolean> {
+  const smtp = getSmtpConfig();
+  if (!smtp.host) {
+    return false;
   }
 
   try {
+    const transporter = nodemailer.createTransport({
+      host: smtp.host,
+      port: smtp.port,
+      secure: smtp.secure,
+      auth: {
+        user: smtp.user,
+        pass: smtp.pass,
+      },
+    });
     await transporter.sendMail({
-      from: FROM_ADDRESS,
+      from: getFromAddress(),
       to: options.to,
       subject: options.subject,
       text: options.text,
@@ -95,6 +197,45 @@ async function sendEmail(options: EmailOptions): Promise<boolean> {
     );
     return false;
   }
+}
+
+async function sendEmail(options: EmailOptions): Promise<boolean> {
+  const isProduction = process.env.NODE_ENV === "production";
+
+  if (!isProduction) {
+    logger.info({ email: options }, "DEV MOCK EMAIL (not sent via API)");
+    return true; // Mock success in dev
+  }
+
+  const resendApiKey = getResendApiKey();
+  const smtp = getSmtpConfig();
+
+  if (resendApiKey) {
+    const sentViaResend = await sendViaResend(options);
+    if (sentViaResend) {
+      return true;
+    }
+
+    if (isUsableSmtpConfig(smtp)) {
+      logger.warn(
+        { to: options.to, subject: options.subject },
+        "Resend delivery failed; falling back to configured SMTP server"
+      );
+      return sendViaSmtp(options);
+    }
+
+    return false;
+  }
+
+  if (!smtp.host) {
+    logger.error(
+      { to: options.to, subject: options.subject },
+      "Email not sent — neither RESEND_API_KEY nor SMTP_HOST is configured"
+    );
+    return false;
+  }
+
+  return sendViaSmtp(options);
 }
 
 /**

@@ -1,13 +1,20 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
-const { mockSend, mockCreateTransport } = vi.hoisted(() => {
+const { mockSend, mockCreateTransport, mockResendSend } = vi.hoisted(() => {
   const mockSend = vi.fn().mockResolvedValue({ messageId: "test-id-123" });
   const mockCreateTransport = vi.fn().mockReturnValue({ sendMail: mockSend });
-  return { mockSend, mockCreateTransport };
+  const mockResendSend = vi.fn().mockResolvedValue({ data: { id: "resend-id-1" }, error: null });
+  return { mockSend, mockCreateTransport, mockResendSend };
 });
 
 vi.mock("nodemailer", () => ({
   default: { createTransport: mockCreateTransport },
+}));
+
+vi.mock("resend", () => ({
+  Resend: vi.fn(function MockResend() {
+    return { emails: { send: mockResendSend } };
+  }),
 }));
 
 vi.mock("../logger", () => ({
@@ -17,12 +24,20 @@ vi.mock("../logger", () => ({
 import { emailService } from "./email.service";
 
 describe("EmailService", () => {
+  const originalEnv = process.env.NODE_ENV;
+
   beforeEach(() => {
     mockSend.mockClear();
     mockCreateTransport.mockClear();
+    mockResendSend.mockClear();
+    delete process.env.RESEND_API_KEY;
+    delete process.env.EMAIL_FROM;
   });
 
   afterEach(() => {
+    process.env.NODE_ENV = originalEnv;
+    delete process.env.RESEND_API_KEY;
+    delete process.env.EMAIL_FROM;
     vi.restoreAllMocks();
   });
 
@@ -76,5 +91,20 @@ describe("EmailService", () => {
     expect(callArgs.to).toBe("doctor@hospital.org");
     expect(callArgs.subject).toBe("Assessment Ready");
     expect(callArgs.html).toContain("assessment");
+  });
+
+  it("uses Resend in production when RESEND_API_KEY is configured", async () => {
+    process.env.NODE_ENV = "production";
+    process.env.RESEND_API_KEY = "re_test_key";
+    process.env.EMAIL_FROM = "reports@verified-domain.org";
+
+    await emailService.sendEmail({
+      to: "doctor@hospital.org",
+      subject: "Weekly Digest",
+      html: "<p>Digest</p>",
+    });
+
+    expect(mockResendSend).toHaveBeenCalledOnce();
+    expect(mockSend).not.toHaveBeenCalled();
   });
 });

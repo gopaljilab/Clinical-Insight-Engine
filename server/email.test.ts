@@ -1,10 +1,11 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 
-const { mockInfo, mockWarn, mockError, mockSend } = vi.hoisted(() => ({
+const { mockInfo, mockWarn, mockError, mockSend, mockResendEmailsSend } = vi.hoisted(() => ({
   mockInfo: vi.fn(),
   mockWarn: vi.fn(),
   mockError: vi.fn(),
   mockSend: vi.fn(),
+  mockResendEmailsSend: vi.fn(),
 }));
 
 vi.mock("./logger", () => ({
@@ -23,6 +24,16 @@ vi.mock("nodemailer", () => ({
   },
 }));
 
+vi.mock("resend", () => ({
+  Resend: vi.fn(function MockResend() {
+    return {
+      emails: {
+        send: mockResendEmailsSend,
+      },
+    };
+  }),
+}));
+
 import {
   sendVerificationEmail,
   sendCriticalRiskAlert,
@@ -30,18 +41,29 @@ import {
   EmailConfigurationError,
 } from "./email";
 
+function clearEmailEnv() {
+  delete process.env.RESEND_API_KEY;
+  delete process.env.RESEND_FROM;
+  delete process.env.EMAIL_FROM;
+  delete process.env.SMTP_HOST;
+  delete process.env.SMTP_USER;
+  delete process.env.SMTP_PASS;
+  delete process.env.SMTP_PORT;
+  delete process.env.SMTP_SECURE;
+}
+
 describe("sendVerificationEmail", () => {
   beforeEach(() => {
     mockInfo.mockClear();
     mockWarn.mockClear();
     mockError.mockClear();
     mockSend.mockReset();
-    delete process.env.SMTP_HOST;
-    delete process.env.SMTP_USER;
-    delete process.env.SMTP_PASS;
+    mockResendEmailsSend.mockReset();
+    clearEmailEnv();
   });
 
   afterEach(() => {
+    clearEmailEnv();
     vi.restoreAllMocks();
   });
 
@@ -113,6 +135,97 @@ describe("sendVerificationEmail", () => {
       delete process.env.SMTP_PASS;
     }
   });
+
+  it("sends via Resend in production when RESEND_API_KEY is configured even if SMTP_HOST is placeholder", async () => {
+    const originalEnv = process.env.NODE_ENV;
+    process.env.NODE_ENV = "production";
+    process.env.RESEND_API_KEY = "re_test_123";
+    process.env.EMAIL_FROM = "noreply@verified-clinic.org";
+    process.env.SMTP_HOST = "smtp.example.com";
+    mockResendEmailsSend.mockResolvedValueOnce({ data: { id: "email-123" }, error: null });
+
+    try {
+      const sent = await sendVerificationEmail("doctor@example.com", "654321");
+      expect(sent).toBe(true);
+      expect(mockResendEmailsSend).toHaveBeenCalledOnce();
+      expect(mockResendEmailsSend.mock.calls[0][0]).toMatchObject({
+        from: "noreply@verified-clinic.org",
+        to: "doctor@example.com",
+      });
+      expect(mockSend).not.toHaveBeenCalled();
+    } finally {
+      process.env.NODE_ENV = originalEnv;
+    }
+  });
+
+  it("retries with onboarding@resend.dev when configured Resend domain is unverified", async () => {
+    const originalEnv = process.env.NODE_ENV;
+    process.env.NODE_ENV = "production";
+    process.env.RESEND_API_KEY = "re_test_123";
+    process.env.EMAIL_FROM = "noreply@recallcare.dev";
+    mockResendEmailsSend
+      .mockResolvedValueOnce({
+        data: null,
+        error: {
+          statusCode: 403,
+          name: "validation_error",
+          message: "The recallcare.dev domain is not verified.",
+        },
+      })
+      .mockResolvedValueOnce({ data: { id: "fallback-email-1" }, error: null });
+
+    try {
+      const sent = await sendVerificationEmail("owner@example.com", "654321");
+      expect(sent).toBe(true);
+      expect(mockResendEmailsSend).toHaveBeenCalledTimes(2);
+      expect(mockResendEmailsSend.mock.calls[1][0].from).toContain("onboarding@resend.dev");
+    } finally {
+      process.env.NODE_ENV = originalEnv;
+    }
+  });
+
+  it("does not fall back to placeholder SMTP when Resend fails", async () => {
+    const originalEnv = process.env.NODE_ENV;
+    process.env.NODE_ENV = "production";
+    process.env.RESEND_API_KEY = "re_test_123";
+    process.env.SMTP_HOST = "smtp.example.com";
+    process.env.SMTP_USER = "user";
+    process.env.SMTP_PASS = "pass";
+    mockResendEmailsSend.mockResolvedValueOnce({
+      data: null,
+      error: { statusCode: 403, name: "validation_error", message: "Testing email restriction" },
+    });
+
+    try {
+      const sent = await sendVerificationEmail("other@example.com", "654321");
+      expect(sent).toBe(false);
+      expect(mockSend).not.toHaveBeenCalled();
+    } finally {
+      process.env.NODE_ENV = originalEnv;
+    }
+  });
+
+  it("falls back to non-placeholder SMTP when Resend fails", async () => {
+    const originalEnv = process.env.NODE_ENV;
+    process.env.NODE_ENV = "production";
+    process.env.RESEND_API_KEY = "re_test_123";
+    process.env.SMTP_HOST = "smtp.gmail.com";
+    process.env.SMTP_USER = "user@gmail.com";
+    process.env.SMTP_PASS = "app-pass";
+    mockResendEmailsSend.mockResolvedValueOnce({
+      data: null,
+      error: { statusCode: 403, name: "validation_error", message: "Testing email restriction" },
+    });
+    mockSend.mockResolvedValueOnce({ messageId: "smtp-fallback-1" });
+
+    try {
+      const sent = await sendVerificationEmail("other@example.com", "654321");
+      expect(sent).toBe(true);
+      expect(mockSend).toHaveBeenCalledOnce();
+    } finally {
+      process.env.NODE_ENV = originalEnv;
+    }
+  });
 });
 
 describe("sendCriticalRiskAlert", () => {
@@ -121,12 +234,12 @@ describe("sendCriticalRiskAlert", () => {
     mockWarn.mockClear();
     mockError.mockClear();
     mockSend.mockReset();
-    delete process.env.SMTP_HOST;
-    delete process.env.SMTP_USER;
-    delete process.env.SMTP_PASS;
+    mockResendEmailsSend.mockReset();
+    clearEmailEnv();
   });
 
   afterEach(() => {
+    clearEmailEnv();
     vi.restoreAllMocks();
   });
 
@@ -171,11 +284,13 @@ describe("sendCriticalRiskAlert", () => {
 describe("validateEmailConfig", () => {
   const originalEnv = process.env.NODE_ENV;
 
+  beforeEach(() => {
+    clearEmailEnv();
+  });
+
   afterEach(() => {
     process.env.NODE_ENV = originalEnv;
-    delete process.env.SMTP_HOST;
-    delete process.env.SMTP_USER;
-    delete process.env.SMTP_PASS;
+    clearEmailEnv();
   });
 
   it("does not throw outside production", () => {
@@ -183,9 +298,15 @@ describe("validateEmailConfig", () => {
     expect(() => validateEmailConfig()).not.toThrow();
   });
 
-  it("throws EmailConfigurationError when production SMTP_HOST is missing", () => {
+  it("throws EmailConfigurationError when production email config is missing", () => {
     process.env.NODE_ENV = "production";
     expect(() => validateEmailConfig()).toThrow(EmailConfigurationError);
+  });
+
+  it("does not throw in production when RESEND_API_KEY is set", () => {
+    process.env.NODE_ENV = "production";
+    process.env.RESEND_API_KEY = "re_test_123";
+    expect(() => validateEmailConfig()).not.toThrow();
   });
 
   it("does not throw in production when SMTP variables are set", () => {

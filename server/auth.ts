@@ -349,8 +349,22 @@ export function createAuthRouter(): Router {
       );
       const registeredUserId = newUser.id;
 
-      const emailSent = await sendVerificationEmail(email, otp);
+      let emailSent = false;
+      try {
+        emailSent = await sendVerificationEmail(email, otp);
+      } catch (emailErr) {
+        logger.error({ err: emailErr, userId: registeredUserId }, "Unexpected error sending verification email");
+      }
+
       if (!emailSent) {
+        try {
+          await authRepository.deleteUnverifiedUser(registeredUserId);
+        } catch (cleanupErr) {
+          logger.error(
+            { err: cleanupErr, userId: registeredUserId },
+            "Failed to roll back unverified user after verification email failure"
+          );
+        }
         return res.status(503).json({ message: "Failed to send verification email. Please try again." });
       }
 

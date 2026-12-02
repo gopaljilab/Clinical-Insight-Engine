@@ -45,6 +45,19 @@ await tx
     });
   }
 
+  /** Delete an unverified user and its pending OTP tokens (e.g. after initial email send failure). */
+  async deleteUnverifiedUser(userId: string): Promise<void> {
+    const db = getDb();
+    await db.transaction(async (tx) => {
+      await tx
+        .delete(emailVerificationTokens)
+        .where(eq(emailVerificationTokens.userId, userId));
+      await tx
+        .delete(users)
+        .where(and(eq(users.id, userId), eq(users.emailVerified, false)));
+    });
+  }
+
   async replaceVerificationToken(
     userId: string,
     otp: string,

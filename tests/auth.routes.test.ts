@@ -160,4 +160,36 @@ describe("Auth Router - Resend OTP integration tests", () => {
       }
     });
   });
+
+  describe("POST /api/auth/register", () => {
+    it("rolls back unverified user and tokens when verification email sending fails (503)", async () => {
+      mockSelectDbUser([]);
+      const deletedWhere = vi.fn().mockResolvedValue(undefined);
+      const mockDelete = vi.fn(() => ({ where: deletedWhere }));
+      const mockReturning = vi.fn().mockResolvedValue([{ id: "new-user-123" }]);
+      const mockValues = vi.fn(() => ({ returning: mockReturning }));
+      const mockInsert = vi.fn(() => ({ values: mockValues }));
+
+      mockDb.transaction.mockImplementation(async (callback: (tx: any) => any) =>
+        callback({
+          insert: mockInsert,
+          delete: mockDelete,
+        })
+      );
+      mockSendVerificationEmail.mockResolvedValueOnce(false);
+
+      const res = await request(app)
+        .post("/api/auth/register")
+        .send({
+          fullName: "Dr. Raj",
+          licenseNumber: "NPI-83829527",
+          email: "doctor@example.com",
+          password: "Password123!",
+        });
+
+      expect(res.status).toBe(503);
+      expect(res.body).toHaveProperty("message", "Failed to send verification email. Please try again.");
+      expect(mockDelete).toHaveBeenCalledTimes(2);
+    });
+  });
 });
