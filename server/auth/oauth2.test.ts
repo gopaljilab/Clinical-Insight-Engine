@@ -236,4 +236,39 @@ describe("Google OAuth2 routes mounted under /api/auth/oauth2", () => {
     expect(callbackRes.status).toBe(403);
     expect(callbackRes.body.message).toContain("deactivated");
   });
+
+  it("uses trusted x-forwarded-host matching APP_URL for redirect_uri behind Vercel proxy", async () => {
+    process.env.APP_URL = "https://clinical-insight-engine.vercel.app";
+
+    const app = createTestApp();
+    const res = await request(app)
+      .get("/api/auth/oauth2/google")
+      .set("Host", "clinical-insight-engine.onrender.com")
+      .set("X-Forwarded-Host", "clinical-insight-engine.vercel.app")
+      .set("X-Forwarded-Proto", "https");
+
+    expect(res.status).toBe(302);
+    const location = new URL(res.headers.location);
+    expect(location.searchParams.get("redirect_uri")).toBe(
+      "https://clinical-insight-engine.vercel.app/api/auth/oauth2/google/callback",
+    );
+  });
+
+  it("ignores untrusted x-forwarded-host not listed in APP_URL or CORS_ORIGINS", async () => {
+    process.env.APP_URL = "https://clinical-insight-engine.vercel.app";
+    process.env.CORS_ORIGINS = "https://clinical-insight-engine.vercel.app";
+
+    const app = createTestApp();
+    const res = await request(app)
+      .get("/api/auth/oauth2/google")
+      .set("Host", "clinical-insight-engine.onrender.com")
+      .set("X-Forwarded-Host", "evil.example.com")
+      .set("X-Forwarded-Proto", "https");
+
+    expect(res.status).toBe(302);
+    const location = new URL(res.headers.location);
+    expect(location.searchParams.get("redirect_uri")).toBe(
+      "http://clinical-insight-engine.onrender.com/api/auth/oauth2/google/callback",
+    );
+  });
 });

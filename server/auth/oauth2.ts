@@ -59,11 +59,39 @@ function getAppOrigin(req: Request): string {
   return `${req.protocol}://${req.get("host")}`;
 }
 
+function getAllowedProxyOrigins(): string[] {
+  const origins = new Set<string>();
+  const appUrl = process.env.APP_URL?.trim();
+  if (appUrl) {
+    origins.add(appUrl.replace(/\/+$/, ""));
+  }
+  const corsOrigins = process.env.CORS_ORIGINS?.split(",") ?? [];
+  for (const origin of corsOrigins) {
+    const trimmed = origin.trim().replace(/\/+$/, "");
+    if (trimmed) {
+      origins.add(trimmed);
+    }
+  }
+  return Array.from(origins);
+}
+
 function getGoogleRedirectUri(req: Request): string {
-  return (
-    process.env.GOOGLE_REDIRECT_URI?.trim() ||
-    `${req.protocol}://${req.get("host")}/api/auth/oauth2/google/callback`
-  );
+  const explicit = process.env.GOOGLE_REDIRECT_URI?.trim();
+  if (explicit) {
+    return explicit;
+  }
+
+  const forwardedHost = req.get("x-forwarded-host")?.split(",")[0]?.trim();
+  if (forwardedHost) {
+    const forwardedProto =
+      req.get("x-forwarded-proto")?.split(",")[0]?.trim() || req.protocol || "https";
+    const candidateOrigin = `${forwardedProto}://${forwardedHost}`;
+    if (getAllowedProxyOrigins().includes(candidateOrigin)) {
+      return `${candidateOrigin}/api/auth/oauth2/google/callback`;
+    }
+  }
+
+  return `${req.protocol}://${req.get("host")}/api/auth/oauth2/google/callback`;
 }
 
 /**
