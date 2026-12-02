@@ -30,14 +30,23 @@ describe("EmailService", () => {
     mockSend.mockClear();
     mockCreateTransport.mockClear();
     mockResendSend.mockClear();
+    delete process.env.EMAILJS_SERVICE_ID;
+    delete process.env.EMAILJS_TEMPLATE_ID;
+    delete process.env.EMAILJS_PUBLIC_KEY;
+    delete process.env.EMAILJS_PRIVATE_KEY;
     delete process.env.RESEND_API_KEY;
     delete process.env.EMAIL_FROM;
   });
 
   afterEach(() => {
     process.env.NODE_ENV = originalEnv;
+    delete process.env.EMAILJS_SERVICE_ID;
+    delete process.env.EMAILJS_TEMPLATE_ID;
+    delete process.env.EMAILJS_PUBLIC_KEY;
+    delete process.env.EMAILJS_PRIVATE_KEY;
     delete process.env.RESEND_API_KEY;
     delete process.env.EMAIL_FROM;
+    vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
 
@@ -105,6 +114,26 @@ describe("EmailService", () => {
     });
 
     expect(mockResendSend).toHaveBeenCalledOnce();
+    expect(mockSend).not.toHaveBeenCalled();
+  });
+
+  it("uses EmailJS in production when EmailJS variables are configured", async () => {
+    process.env.NODE_ENV = "production";
+    process.env.EMAILJS_SERVICE_ID = "service_1";
+    process.env.EMAILJS_TEMPLATE_ID = "template_1";
+    process.env.EMAILJS_PUBLIC_KEY = "pub_1";
+    process.env.EMAILJS_PRIVATE_KEY = "priv_1";
+    const mockFetch = vi.fn().mockResolvedValueOnce(new Response("OK", { status: 200 }));
+    vi.stubGlobal("fetch", mockFetch);
+
+    await emailService.sendEmail({
+      to: "doctor@hospital.org",
+      subject: "Weekly Digest",
+      html: "<p>Digest</p>",
+    });
+
+    expect(mockFetch).toHaveBeenCalledOnce();
+    expect(mockResendSend).not.toHaveBeenCalled();
     expect(mockSend).not.toHaveBeenCalled();
   });
 });

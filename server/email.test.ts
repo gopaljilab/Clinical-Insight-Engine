@@ -42,6 +42,12 @@ import {
 } from "./email";
 
 function clearEmailEnv() {
+  delete process.env.EMAILJS_SERVICE_ID;
+  delete process.env.EMAILJS_TEMPLATE_ID;
+  delete process.env.EMAILJS_PUBLIC_KEY;
+  delete process.env.EMAILJS_PRIVATE_KEY;
+  delete process.env.EMAILJS_USER_ID;
+  delete process.env.EMAILJS_ACCESS_TOKEN;
   delete process.env.RESEND_API_KEY;
   delete process.env.RESEND_FROM;
   delete process.env.EMAIL_FROM;
@@ -64,6 +70,7 @@ describe("sendVerificationEmail", () => {
 
   afterEach(() => {
     clearEmailEnv();
+    vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
 
@@ -226,6 +233,70 @@ describe("sendVerificationEmail", () => {
       process.env.NODE_ENV = originalEnv;
     }
   });
+
+  it("sends via EmailJS first in production even when RESEND_API_KEY is also present", async () => {
+    const originalEnv = process.env.NODE_ENV;
+    process.env.NODE_ENV = "production";
+    process.env.EMAILJS_SERVICE_ID = "service_abc123";
+    process.env.EMAILJS_TEMPLATE_ID = "template_otp456";
+    process.env.EMAILJS_PUBLIC_KEY = "pub_789";
+    process.env.EMAILJS_PRIVATE_KEY = "priv_secret";
+    process.env.RESEND_API_KEY = "re_ignored_when_emailjs_set";
+
+    const mockFetch = vi.fn().mockResolvedValueOnce(new Response("OK", { status: 200 }));
+    vi.stubGlobal("fetch", mockFetch);
+
+    try {
+      const sent = await sendVerificationEmail("gopaljikrj@gmail.com", "654321");
+      expect(sent).toBe(true);
+      expect(mockFetch).toHaveBeenCalledOnce();
+      const [url, init] = mockFetch.mock.calls[0];
+      expect(url).toBe("https://api.emailjs.com/api/v1.0/email/send");
+      const parsedBody = JSON.parse(init.body);
+      expect(parsedBody).toMatchObject({
+        service_id: "service_abc123",
+        template_id: "template_otp456",
+        user_id: "pub_789",
+        accessToken: "priv_secret",
+        template_params: expect.objectContaining({
+          to_email: "gopaljikrj@gmail.com",
+          email: "gopaljikrj@gmail.com",
+          otp: "654321",
+          code: "654321",
+        }),
+      });
+      expect(mockResendEmailsSend).not.toHaveBeenCalled();
+      expect(mockSend).not.toHaveBeenCalled();
+      const loggedOutput = mockInfo.mock.calls.map((call: any) => JSON.stringify(call)).join(" ");
+      expect(loggedOutput).not.toContain("654321");
+    } finally {
+      process.env.NODE_ENV = originalEnv;
+    }
+  });
+
+  it("returns false when EmailJS API fails and no usable SMTP fallback exists", async () => {
+    const originalEnv = process.env.NODE_ENV;
+    process.env.NODE_ENV = "production";
+    process.env.EMAILJS_SERVICE_ID = "service_abc123";
+    process.env.EMAILJS_TEMPLATE_ID = "template_otp456";
+    process.env.EMAILJS_PUBLIC_KEY = "pub_789";
+    process.env.RESEND_API_KEY = "re_should_not_run";
+    process.env.SMTP_HOST = "smtp.example.com";
+
+    const mockFetch = vi
+      .fn()
+      .mockResolvedValueOnce(new Response("API calls are disabled for non-browser applications", { status: 403 }));
+    vi.stubGlobal("fetch", mockFetch);
+
+    try {
+      const sent = await sendVerificationEmail("gopaljikrj@gmail.com", "654321");
+      expect(sent).toBe(false);
+      expect(mockResendEmailsSend).not.toHaveBeenCalled();
+      expect(mockSend).not.toHaveBeenCalled();
+    } finally {
+      process.env.NODE_ENV = originalEnv;
+    }
+  });
 });
 
 describe("sendCriticalRiskAlert", () => {
@@ -301,6 +372,15 @@ describe("validateEmailConfig", () => {
   it("throws EmailConfigurationError when production email config is missing", () => {
     process.env.NODE_ENV = "production";
     expect(() => validateEmailConfig()).toThrow(EmailConfigurationError);
+  });
+
+  it("does not throw in production when EmailJS credentials are set", () => {
+    process.env.NODE_ENV = "production";
+    process.env.EMAILJS_SERVICE_ID = "service_abc123";
+    process.env.EMAILJS_TEMPLATE_ID = "template_otp456";
+    process.env.EMAILJS_PUBLIC_KEY = "pub_789";
+    process.env.EMAILJS_PRIVATE_KEY = "priv_secret";
+    expect(() => validateEmailConfig()).not.toThrow();
   });
 
   it("does not throw in production when RESEND_API_KEY is set", () => {

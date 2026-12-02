@@ -1,5 +1,5 @@
 import nodemailer, { type Transporter } from "nodemailer";
-import { sendViaResend } from "../email";
+import { isEmailJsConfigured, sendViaEmailJs, sendViaResend } from "../email";
 
 interface EmailOptions {
   to: string;
@@ -38,10 +38,17 @@ class EmailService {
 
   async sendEmail(options: EmailOptions): Promise<void> {
     try {
-      if (process.env.NODE_ENV === "production" && process.env.RESEND_API_KEY?.trim()) {
-        const sent = await sendViaResend(options);
-        if (sent) {
-          return;
+      if (process.env.NODE_ENV === "production") {
+        if (isEmailJsConfigured()) {
+          const sent = await sendViaEmailJs(options);
+          if (sent) {
+            return;
+          }
+        } else if (process.env.RESEND_API_KEY?.trim()) {
+          const sent = await sendViaResend(options);
+          if (sent) {
+            return;
+          }
         }
       }
 

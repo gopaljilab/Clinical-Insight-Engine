@@ -2,7 +2,7 @@
  * Email service for the Clinical Insight Engine.
  *
  * Development: prints OTP to the server console and uses mock sending.
- * Production: sends via Resend API when RESEND_API_KEY is configured,
+ * Production: sends via EmailJS REST API when configured, or Resend API,
  * with fallback to configured SMTP (nodemailer).
  */
 
@@ -12,6 +12,7 @@ import { logger } from "./logger";
 
 const DEFAULT_FROM_ADDRESS = "noreply@clinicalinsight.dev";
 const RESEND_SANDBOX_FROM = "Clinical Insight Engine <onboarding@resend.dev>";
+const EMAILJS_API_URL = "https://api.emailjs.com/api/v1.0/email/send";
 const PLACEHOLDER_SMTP_HOSTS = new Set(["smtp.example.com", "smtp.ethereal.email"]);
 
 function getFromAddress(): string {
@@ -20,6 +21,20 @@ function getFromAddress(): string {
     process.env.RESEND_FROM?.trim() ||
     DEFAULT_FROM_ADDRESS
   );
+}
+
+function getEmailJsConfig() {
+  const serviceId = process.env.EMAILJS_SERVICE_ID?.trim();
+  const templateId = process.env.EMAILJS_TEMPLATE_ID?.trim();
+  const publicKey = (process.env.EMAILJS_PUBLIC_KEY || process.env.EMAILJS_USER_ID)?.trim();
+  const privateKey = (process.env.EMAILJS_PRIVATE_KEY || process.env.EMAILJS_ACCESS_TOKEN)?.trim();
+
+  return { serviceId, templateId, publicKey, privateKey };
+}
+
+export function isEmailJsConfigured(): boolean {
+  const { serviceId, templateId, publicKey } = getEmailJsConfig();
+  return Boolean(serviceId && templateId && publicKey);
 }
 
 function getResendApiKey(): string | undefined {
@@ -60,6 +75,7 @@ interface EmailOptions {
   subject: string;
   text?: string;
   html?: string;
+  templateParams?: Record<string, string | number>;
 }
 
 export class EmailConfigurationError extends Error {
@@ -74,20 +90,28 @@ export function validateEmailConfig(): void {
     return;
   }
 
+  const emailJs = getEmailJsConfig();
+  const emailJsReady = Boolean(emailJs.serviceId && emailJs.templateId && emailJs.publicKey);
   const resendApiKey = getResendApiKey();
   const smtp = getSmtpConfig();
   const hasCompleteSmtp = Boolean(smtp.host && smtp.user && smtp.pass);
 
-  if (!resendApiKey && !hasCompleteSmtp) {
+  if (!emailJsReady && !resendApiKey && !hasCompleteSmtp) {
     throw new EmailConfigurationError(
-      "Missing required email environment variables in production. Set RESEND_API_KEY or SMTP_HOST, SMTP_USER, and SMTP_PASS."
+      "Missing required email environment variables in production. Configure EmailJS (EMAILJS_SERVICE_ID, EMAILJS_TEMPLATE_ID, EMAILJS_PUBLIC_KEY), RESEND_API_KEY, or SMTP_HOST, SMTP_USER, and SMTP_PASS."
     );
   }
 
-  if (!resendApiKey && smtp.host && PLACEHOLDER_SMTP_HOSTS.has(smtp.host.toLowerCase())) {
+  if (emailJsReady && !emailJs.privateKey) {
+    logger.warn(
+      "EMAILJS_PRIVATE_KEY is not set; EmailJS server-side API calls require a private key (accessToken) when strict security is enabled"
+    );
+  }
+
+  if (!emailJsReady && !resendApiKey && smtp.host && PLACEHOLDER_SMTP_HOSTS.has(smtp.host.toLowerCase())) {
     logger.warn(
       { smtpHost: smtp.host },
-      "SMTP_HOST appears to be a placeholder host and RESEND_API_KEY is unset; outgoing emails will fail in production"
+      "SMTP_HOST appears to be a placeholder host and neither EmailJS nor RESEND_API_KEY is configured; outgoing emails will fail in production"
     );
   }
 }
@@ -97,6 +121,74 @@ export function validateEmailConfig(): void {
  */
 function logDevOtp(email: string, code: string): void {
   logger.info({ email, code }, "EMAIL VERIFICATION OTP");
+}
+
+/**
+ * Send an email using the EmailJS REST API from the server.
+ * Requires EMAILJS_SERVICE_ID, EMAILJS_TEMPLATE_ID, EMAILJS_PUBLIC_KEY,
+ * and typically EMAILJS_PRIVATE_KEY (accessToken).
+ */
+export async function sendViaEmailJs(options: EmailOptions): Promise<boolean> {
+  const { serviceId, templateId, publicKey, privateKey } = getEmailJsConfig();
+  if (!serviceId || !templateId || !publicKey) {
+    return false;
+  }
+
+  const payload = {
+    service_id: serviceId,
+    template_id: templateId,
+    user_id: publicKey,
+    ...(privateKey ? { accessToken: privateKey } : {}),
+    template_params: {
+      to_email: options.to,
+      email: options.to,
+      user_email: options.to,
+      from_name: "Clinical Insight Engine",
+      app_name: "Clinical Insight Engine",
+      subject: options.subject,
+      message: options.text ?? options.subject,
+      message_html: options.html ?? options.text ?? "",
+      html: options.html ?? options.text ?? "",
+      ...(options.templateParams ?? {}),
+    },
+  };
+
+  try {
+    const response = await fetch(EMAILJS_API_URL, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(10_000),
+    });
+
+    if (!response.ok) {
+      const errorText = await response.text().catch(() => "");
+      logger.error(
+        {
+          status: response.status,
+          error: errorText,
+          to: options.to,
+          subject: options.subject,
+        },
+        "EmailJS API failed to send email"
+      );
+      return false;
+    }
+
+    logger.info(
+      { status: response.status, to: options.to, subject: options.subject },
+      "Email sent successfully via EmailJS"
+    );
+    return true;
+  } catch (err) {
+    logger.error(
+      { err, to: options.to, subject: options.subject },
+      "Exception while sending email via EmailJS"
+    );
+    return false;
+  }
 }
 
 /**
@@ -207,8 +299,26 @@ async function sendEmail(options: EmailOptions): Promise<boolean> {
     return true; // Mock success in dev
   }
 
-  const resendApiKey = getResendApiKey();
   const smtp = getSmtpConfig();
+
+  if (isEmailJsConfigured()) {
+    const sentViaEmailJs = await sendViaEmailJs(options);
+    if (sentViaEmailJs) {
+      return true;
+    }
+
+    if (isUsableSmtpConfig(smtp)) {
+      logger.warn(
+        { to: options.to, subject: options.subject },
+        "EmailJS delivery failed; falling back to configured SMTP server"
+      );
+      return sendViaSmtp(options);
+    }
+
+    return false;
+  }
+
+  const resendApiKey = getResendApiKey();
 
   if (resendApiKey) {
     const sentViaResend = await sendViaResend(options);
@@ -230,7 +340,7 @@ async function sendEmail(options: EmailOptions): Promise<boolean> {
   if (!smtp.host) {
     logger.error(
       { to: options.to, subject: options.subject },
-      "Email not sent — neither RESEND_API_KEY nor SMTP_HOST is configured"
+      "Email not sent — no email provider (EmailJS, RESEND_API_KEY, or SMTP_HOST) is configured"
     );
     return false;
   }
@@ -254,6 +364,12 @@ export async function sendVerificationEmail(
     to: email,
     subject: "Your Clinical Insight Engine Verification Code",
     text: `Your verification code is: ${code}\n\nThis code expires in 10 minutes.\n\nIf you did not request this code, please ignore this email.`,
+    templateParams: {
+      otp: code,
+      code,
+      verification_code: code,
+      expires_in: "10 minutes",
+    },
     html: `
       <div style="font-family: sans-serif; max-width: 480px; margin: 0 auto;">
         <h2 style="color: #2563EB;">Clinical Insight Engine</h2>
@@ -291,6 +407,11 @@ export async function sendPasswordResetEmail(
     to: email,
     subject: "Reset Your Clinical Insight Engine Password",
     text: `You requested a password reset.\n\nClick the link below to reset your password:\n${resetLink}\n\nThis link expires in 1 hour.\n\nIf you did not request this, please ignore this email.`,
+    templateParams: {
+      reset_link: resetLink,
+      link: resetLink,
+      expires_in: "1 hour",
+    },
     html: `
       <div style="font-family: sans-serif; max-width: 480px; margin: 0 auto;">
         <h2 style="color: #2563EB;">Clinical Insight Engine</h2>
@@ -376,5 +497,10 @@ export async function sendCriticalRiskAlert(
     subject,
     text,
     html,
+    templateParams: {
+      patient_name: patientName,
+      risk_score: formattedScore,
+      assessment_id: assessmentId,
+    },
   });
 }
