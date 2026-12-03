@@ -8,6 +8,8 @@ import sanitizeHtml from "sanitize-html";
 import { MLService, isPythonAvailable, type PredictionResult } from "../services/mlService";
 import { calculateClinicalFallback } from "../services/clinicalFallback";
 import { generateRecommendations } from "../services/recommendation-engine";
+import { sendCriticalRiskAlert } from "../email";
+import { ASSESSMENT_DISCLAIMER, buildAssessmentRecord } from "../services/assessmentRecord";
 import { sanitizeDatabaseError, analyzeSearchInput, logSecurityEvent } from "../security/sqlProtection";
 import { searchQuerySchema, assessmentsQuerySchema, cohortQuerySchema } from "../validation/searchValidation";
 import { canAccessPatientRecord } from "../services/authz/patient-access";
@@ -233,8 +235,57 @@ export const createAssessment = async (req: Request, res: Response) => {
 
     const queue = getAssessmentQueue();
     if (!queue) {
-      return res.status(503).json({
-        message: "Assessment queue is temporarily unavailable.",
+      const { prediction, isFallback } = await MLService.runAssessmentInference(
+        input,
+        requestId,
+        { throwOnFailure: true },
+      );
+
+      if (!prediction || (prediction as { error?: string }).error) {
+        return res.status(503).json({
+          message: "ML inference returned no valid prediction.",
+        });
+      }
+
+      const record = buildAssessmentRecord(input, prediction, userId, userEmail, isFallback);
+      const created = await storage.createAssessment(record);
+
+      if (
+        (prediction.riskCategory === "HIGH" || Number(prediction.riskScore) > 80) &&
+        userEmail
+      ) {
+        try {
+          const alertSent = await sendCriticalRiskAlert(
+            userEmail,
+            created.patientName ?? "Unknown Patient",
+            Number(prediction.riskScore),
+            created.id,
+          );
+          if (!alertSent) {
+            logger.error(
+              { assessmentId: created.id, userEmail },
+              "Critical risk alert email failed to send",
+            );
+          }
+        } catch (alertErr) {
+          logger.error(
+            { err: alertErr, assessmentId: created.id, userEmail },
+            "Unexpected error sending critical risk alert email",
+          );
+        }
+      }
+
+      const recommendations = generateRecommendations({
+        ...created,
+        riskCategory: created.riskCategory,
+      } as any);
+
+      return res.status(201).json({
+        ...created,
+        prediction: { ...prediction, disclaimer: ASSESSMENT_DISCLAIMER },
+        recommendations,
+        disclaimer: ASSESSMENT_DISCLAIMER,
+        isFallback,
       });
     }
 
@@ -256,10 +307,20 @@ export const createAssessment = async (req: Request, res: Response) => {
         .status(400)
         .json({ message: err.issues[0]?.message ?? "Invalid input data" });
     }
+    if ((err as Error).message?.includes("timed out")) {
+      return res.status(503).json({
+        message: "Clinical assessment timed out. Please try again.",
+      });
+    }
+    if ((err as Error & { statusCode?: number }).statusCode === 503) {
+      return res.status(503).json({
+        message: (err as Error).message || "ML inference service is unavailable. Please retry shortly.",
+      });
+    }
     logger.error({ err }, "Assessment creation error:");
     return res
       .status(500)
-      .json({ message: "Failed to queue clinical assessment." });
+      .json({ message: "Failed to create clinical assessment." });
   } finally {
     if (requestFingerprint) {
       MLService.activeInferenceRequests.delete(requestFingerprint);

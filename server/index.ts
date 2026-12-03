@@ -283,6 +283,8 @@ registerOpenApiDocs(app);
   // Apply RLS context middleware to assessment and patient data routes
   // This ensures PostgreSQL session variables are set for RLS policies
   app.use("/api/assessments", rlsContextMiddleware);
+  app.use("/api/analytics", rlsContextMiddleware);
+  app.use("/api/exports", rlsContextMiddleware);
   app.use("/api/patients", rlsContextMiddleware);
   app.use("/api/patient", rlsContextMiddleware);
   app.use("/api/admin", rlsContextMiddleware);

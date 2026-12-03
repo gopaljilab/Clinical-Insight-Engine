@@ -127,13 +127,20 @@ export default function ImportData() {
             hba1cLevel: Number(row.hba1cLevel || row.HbA1c_level),
             bloodGlucoseLevel: Number(row.bloodGlucoseLevel || row.blood_glucose_level),
           }));
-          const res = await fetch("/api/assessments/bulk", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ assessments: formattedData }), credentials: "include" });
-          if (!res.ok) throw new Error("Import failed");
+          const res = await ApiClient.requestRaw("/api/assessments/bulk", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ assessments: formattedData }),
+          });
+          if (!res.ok) {
+            const errData = await res.json().catch(() => null);
+            throw new Error(errData?.message || "Import failed");
+          }
           const data = await res.json();
           if (data.jobId) {
             const pollIv = setInterval(async () => {
               try {
-                const statusRes = await fetch(`/api/assessments/jobs/${data.jobId}`, { credentials: "include" });
+                const statusRes = await ApiClient.requestRaw(`/api/assessments/jobs/${data.jobId}`);
                 if (!statusRes.ok) throw new Error("Failed to fetch job status");
                 const statusData = await statusRes.json();
                 
@@ -160,8 +167,12 @@ export default function ImportData() {
               }
             }, 2000);
           } else {
-            clearInterval(iv); setProgress(100); setResults(data.assessments);
-            toast({ title: "Success", description: "Successfully imported " + data.count + " patient records." });
+            const importedList = Array.isArray(data.assessments) ? data.assessments : [];
+            const importedCount = data.count ?? importedList.length;
+            clearInterval(iv);
+            setProgress(100);
+            setResults(importedList);
+            toast({ title: "Success", description: "Successfully imported " + importedCount + " patient records." });
             setIsProcessing(false);
           }
         } catch (error: unknown) {

@@ -37,11 +37,15 @@ export default function Settings() {
   const handleSave = async () => {
     setSaving(true);
     try {
-      await ApiClient.requestRaw("/api/settings", {
+      const res = await ApiClient.requestRaw("/api/settings", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ reportFrequency }),
       });
+      if (!res.ok) {
+        const errData = await res.json().catch(() => null);
+        throw new Error(errData?.message || "Failed to save settings");
+      }
       toast({
         title: "Settings saved",
         description: "Your report preferences have been updated successfully.",

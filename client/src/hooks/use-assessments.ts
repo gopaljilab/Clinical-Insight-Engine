@@ -161,11 +161,12 @@ export function useCreateAssessment() {
         });
 
         if (!res.ok) {
-          if (res.status === 400) {
-            const errorData = await res.json();
-            throw new Error(errorData.message || "Validation failed");
-          }
-          throw new Error("Failed to create assessment");
+          const errorData = await res.json().catch(() => null);
+          const err = new Error(
+            errorData?.message || (res.status === 400 ? "Validation failed" : "Failed to create assessment"),
+          ) as Error & { status: number };
+          err.status = res.status;
+          throw err;
         }
 
         const responseData = await res.json();
@@ -333,11 +334,10 @@ export function useUpdateClinicalNote() {
       id: number;
       clinicalNote: string;
     }) => {
-      const res = await fetch(`/api/assessments/${id}/note`, {
+      const res = await ApiClient.requestRaw(`/api/assessments/${id}/note`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ clinicalNote }),
-        credentials: "include",
       });
 
       if (!res.ok) {

@@ -131,32 +131,36 @@ export function AppLayout({ children }: AppLayoutProps) {
       <aside className="print:hidden w-full md:w-64 lg:w-72 bg-white dark:bg-gray-900 border-r border-slate-100 dark:border-gray-800 flex shrink-0 md:h-screen md:sticky top-0 z-10 shadow-sm shadow-slate-900/[0.02] dark:shadow-gray-950/50 transition-colors duration-300">
         <div className="flex h-full w-full flex-col justify-between">
           <div>
-            <div className="p-6 flex items-center gap-3 border-b border-slate-100 dark:border-gray-800">
-              <Link
-                href="/dashboard"
-                className="relative flex h-11 w-11 items-center justify-center rounded-2xl bg-blue-600 text-white shadow-lg shadow-blue-500/15 hover:opacity-95 transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
-                aria-label={t("auth.dashboardAria")}
-                title={t("auth.dashboardAria")}
-              >
-                <HeartPulse className="w-6 h-6" />
-                <span className="absolute -right-0.5 -top-0.5 h-3 w-3 rounded-full border-2 border-white dark:border-gray-900 bg-emerald-400" />
-              </Link>
-              <div className="flex-1 min-w-0">
-                <h1 className="text-lg font-black leading-tight text-[#1E293B] dark:text-gray-100 truncate">{t("app.title")}</h1>
-                <p className="text-xs text-slate-500 dark:text-slate-400 font-semibold">{t("app.subtitle")}</p>
+            <div className="px-5 py-5 border-b border-slate-100 dark:border-gray-800 space-y-3">
+              <div className="flex items-center gap-3">
+                <Link
+                  href="/dashboard"
+                  className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-blue-600 text-white shadow-lg shadow-blue-500/15 hover:opacity-95 transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                  aria-label={t("auth.dashboardAria")}
+                  title={t("auth.dashboardAria")}
+                >
+                  <HeartPulse className="w-5 h-5" />
+                  <span className="absolute -right-0.5 -top-0.5 h-3 w-3 rounded-full border-2 border-white dark:border-gray-900 bg-emerald-400" />
+                </Link>
+                <div className="flex-1 min-w-0">
+                  <h1 className="text-base lg:text-lg font-black leading-tight text-[#1E293B] dark:text-gray-100 whitespace-nowrap">{t("app.title")}</h1>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 font-semibold truncate">{t("app.subtitle")}</p>
+                </div>
+                <button
+                  type="button"
+                  className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-border text-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:hidden"
+                  aria-label={isMobileNavOpen ? t("nav.closeMenu") : t("nav.openMenu")}
+                  aria-expanded={isMobileNavOpen}
+                  aria-controls="primary-navigation"
+                  onClick={() => setIsMobileNavOpen((open) => !open)}
+                >
+                  {isMobileNavOpen ? <X aria-hidden="true" className="h-5 w-5" /> : <Menu aria-hidden="true" className="h-5 w-5" />}
+                </button>
               </div>
-              <LanguageSwitcher variant="minimal" />
-              <ThemeToggle />
-              <button
-                type="button"
-                className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-border text-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:hidden"
-                aria-label={isMobileNavOpen ? t("nav.closeMenu") : t("nav.openMenu")}
-                aria-expanded={isMobileNavOpen}
-                aria-controls="primary-navigation"
-                onClick={() => setIsMobileNavOpen((open) => !open)}
-              >
-                {isMobileNavOpen ? <X aria-hidden="true" className="h-5 w-5" /> : <Menu aria-hidden="true" className="h-5 w-5" />}
-              </button>
+              <div className="flex items-center justify-end gap-2">
+                <LanguageSwitcher variant="minimal" />
+                <ThemeToggle />
+              </div>
             </div>
 
             <nav id="primary-navigation" className={cn("p-4 space-y-2 overflow-y-auto md:block", isMobileNavOpen ? "block" : "hidden")}>

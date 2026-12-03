@@ -186,22 +186,27 @@ export default function Dashboard() {
     }
   }, [reset, toast]);
 
+  const previewPayloadKey = useMemo(
+    () => (parsedForPreview.success ? JSON.stringify(parsedForPreview.data) : null),
+    [parsedForPreview],
+  );
+
   useEffect(() => {
-    if (!parsedForPreview.success || result) {
+    if (!previewPayloadKey || result) {
       setPreview(null);
       setPreviewError(null);
       setPreviewPending(false);
       return;
     }
 
+    const previewPayload = JSON.parse(previewPayloadKey);
     const controller = new AbortController();
-    setPreview(null);
+    setPreviewPending(true);
+    setPreviewError(null);
+
     const timeout = setTimeout(async () => {
       try {
-        setPreviewPending(true);
-        setPreviewError(null);
-
-        const data = await ApiClient.post(api.assessments.preview.path, parsedForPreview.data, { signal: controller.signal });
+        const data = await ApiClient.post(api.assessments.preview.path, previewPayload, { signal: controller.signal });
 
         const parsed = api.assessments.preview.responses[200].parse(data);
         setPreview(parsed);
@@ -214,13 +219,13 @@ export default function Dashboard() {
       } finally {
         setPreviewPending(false);
       }
-    }, 1500);
+    }, 800);
 
     return () => {
       controller.abort();
       clearTimeout(timeout);
     };
-  }, [parsedForPreview, result, previewRetry]);
+  }, [previewPayloadKey, result, previewRetry]);
 
   // Autosave draft on form changes (debounced every 5 seconds)
   const formData = watch();

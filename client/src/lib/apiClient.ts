@@ -15,7 +15,34 @@ export async function fetchCsrfToken(): Promise<string> {
 }
 
 export function getCsrfToken(): string | null {
-  return csrfToken;
+  if (csrfToken) return csrfToken;
+  if (typeof document === "undefined") return null;
+  const match = document.cookie.match(/(?:^|;\s*)csrf-token=([^;]+)/);
+  return match ? decodeURIComponent(match[1]) : null;
+}
+
+function buildRequestHeaders(
+  method: string | undefined,
+  extraHeaders?: HeadersInit,
+  hasJsonBody?: boolean,
+): Record<string, string> {
+  const headers: Record<string, string> = {};
+  if (hasJsonBody) {
+    headers["Content-Type"] = "application/json";
+  }
+  const upperMethod = (method || "GET").toUpperCase();
+  if (!["GET", "HEAD", "OPTIONS"].includes(upperMethod)) {
+    const token = getCsrfToken();
+    if (token) {
+      headers["X-CSRF-Token"] = token;
+    }
+  }
+  if (extraHeaders) {
+    new Headers(extraHeaders).forEach((value, key) => {
+      headers[key] = value;
+    });
+  }
+  return headers;
 }
 
 /**
@@ -107,13 +134,7 @@ export class ApiClient {
      * @returns The result of the operation.
      */
     static async post<T = unknown>(url: string, data?: unknown, options?: RequestInit): Promise<T> {
-    const headers: HeadersInit = data ? { "Content-Type": "application/json" } : {};
-    if (csrfToken) {
-      (headers as Record<string, string>)["X-CSRF-Token"] = csrfToken;
-    }
-    if (options?.headers) {
-      Object.assign(headers, options.headers);
-    }
+    const headers = buildRequestHeaders("POST", options?.headers, Boolean(data));
     const res = await fetch(resolveUrl(url), {
       method: "POST",
       credentials: "include",
@@ -132,13 +153,7 @@ export class ApiClient {
      * @returns The result of the operation.
      */
     static async put<T = unknown>(url: string, data?: unknown, options?: RequestInit): Promise<T> {
-    const headers: HeadersInit = data ? { "Content-Type": "application/json" } : {};
-    if (csrfToken) {
-      (headers as Record<string, string>)["X-CSRF-Token"] = csrfToken;
-    }
-    if (options?.headers) {
-      Object.assign(headers, options.headers);
-    }
+    const headers = buildRequestHeaders("PUT", options?.headers, Boolean(data));
     const res = await fetch(resolveUrl(url), {
       method: "PUT",
       credentials: "include",
@@ -156,15 +171,12 @@ export class ApiClient {
      * @returns The result of the operation.
      */
     static async delete<T = unknown>(url: string, options?: RequestInit): Promise<T> {
-    const headers: HeadersInit = {};
-    if (csrfToken) {
-      (headers as Record<string, string>)["X-CSRF-Token"] = csrfToken;
-    }
+    const headers = buildRequestHeaders("DELETE", options?.headers, false);
     const res = await fetch(resolveUrl(url), {
       method: "DELETE",
       credentials: "include",
-      headers,
       ...options,
+      headers,
     });
     return this.handleResponse<T>(res);
   }
@@ -176,9 +188,11 @@ export class ApiClient {
      * @returns The result of the operation.
      */
     static async requestRaw(url: string, options?: RequestInit): Promise<Response> {
+    const headers = buildRequestHeaders(options?.method, options?.headers, false);
     return fetch(resolveUrl(url), {
       credentials: "include",
       ...options,
+      headers,
     });
   }
 }

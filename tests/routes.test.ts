@@ -90,6 +90,14 @@ vi.mock("../server/storage", () => {
     getUserById: vi.fn().mockResolvedValue({ id: "test-user-id", email: "test@example.com", isActive: true, role: "provider" }),
     createUser: vi.fn().mockResolvedValue({ id: "admin-id" }),
     recordPatientAccess: vi.fn().mockResolvedValue(undefined),
+    getAnalyticsStats: vi.fn().mockResolvedValue({
+      totalPatients: 2,
+      distribution: [{ category: "LOW", count: 2 }],
+      averages: { bmi: 24.5, hba1c: 5.4 },
+      criticalAlerts: [],
+      commonFactors: [{ factor: "BMI", count: 2 }],
+      demographics: { gender: [], age: [] },
+    }),
   };
   return {
     storage: mockStorageInstance,
@@ -945,5 +953,109 @@ describe("What-if batch analysis endpoint", () => {
 
     expect(res.status).toBe(400);
     expect(res.body.message).toContain("Maximum of 50 perturbations allowed");
+  });
+});
+
+describe("Analytics, exports, and Redis-free inline assessment fallback", () => {
+  it("GET /api/analytics returns 200 with analytics stats", async () => {
+    const app = createAuthenticatedApp();
+    await registerRoutes(createServer(), app);
+
+    const res = await request(app).get("/api/analytics");
+
+    expect(res.status).toBe(200);
+    expect(res.body).toHaveProperty("totalPatients", 2);
+    expect(res.body).toHaveProperty("distribution");
+  });
+
+  it("GET /api/exports/research.csv returns CSV export", async () => {
+    const app = createAuthenticatedApp();
+    await registerRoutes(createServer(), app);
+    mockGetAssessments.mockResolvedValueOnce({
+      data: [{ id: 1, patientName: "Hidden", gender: "Male", age: 45, riskScore: 12.3, riskCategory: "LOW" }],
+      total: 1,
+      page: 1,
+      limit: 10000,
+      totalPages: 1,
+      nextCursor: null,
+    });
+
+    const res = await request(app).get("/api/exports/research.csv");
+
+    expect(res.status).toBe(200);
+    expect(res.headers["content-type"]).toContain("text/csv");
+    expect(res.text).toContain("researchId");
+    expect(res.text).not.toContain("Hidden");
+  });
+
+  it("POST /api/assessments creates assessment inline (201) when Redis queue is unavailable", async () => {
+    const queueModule = await import("../server/queue");
+    const queueSpy = vi.spyOn(queueModule, "getAssessmentQueue").mockReturnValue(null);
+    const inferSpy = vi.spyOn(MLService, "runAssessmentInference").mockResolvedValueOnce({
+      prediction: {
+        riskScore: 42.5,
+        riskCategory: "MODERATE",
+        factors: [{ name: "HbA1c", impact: "positive", description: "Elevated HbA1c" }],
+        prediction_method: "ml_model",
+        model_version: "test-v1",
+        fallback_used: false,
+      } as any,
+      isFallback: false,
+    });
+    mockCreateAssessment.mockResolvedValueOnce({
+      id: 99,
+      ...validPayload,
+      riskScore: 42.5,
+      riskCategory: "MODERATE",
+      factors: [{ name: "HbA1c", impact: "positive", description: "Elevated HbA1c" }],
+      createdAt: new Date(),
+    });
+
+    try {
+      const app = createAuthenticatedApp();
+      await registerRoutes(createServer(), app);
+
+      const res = await request(app).post("/api/assessments").send(validPayload);
+
+      expect(res.status).toBe(201);
+      expect(res.body).toHaveProperty("id", 99);
+      expect(res.body).toHaveProperty("riskScore", 42.5);
+      expect(res.body).toHaveProperty("recommendations");
+      expect(mockCreateAssessment).toHaveBeenCalledOnce();
+    } finally {
+      inferSpy.mockRestore();
+      queueSpy.mockRestore();
+    }
+  });
+
+  it("POST /api/assessments/bulk processes assessments inline (201) when Redis queue is unavailable", async () => {
+    const queueModule = await import("../server/queue");
+    const queueSpy = vi.spyOn(queueModule, "getAssessmentQueue").mockReturnValue(null);
+    const batchInferSpy = vi.spyOn(MLService, "runAssessmentInferenceBatch").mockResolvedValueOnce({
+      predictions: [
+        { riskScore: 15.2, riskCategory: "LOW", factors: [], prediction_method: "ml_model", fallback_used: false } as any,
+        { riskScore: 68.4, riskCategory: "HIGH", factors: [], prediction_method: "ml_model", fallback_used: false } as any,
+      ],
+      isFallback: false,
+    });
+    mockCreateAssessment
+      .mockResolvedValueOnce({ id: 101, ...validPayload, riskScore: 15.2, riskCategory: "LOW" })
+      .mockResolvedValueOnce({ id: 102, ...validPayload, patientName: "Jane Doe", riskScore: 68.4, riskCategory: "HIGH" });
+
+    try {
+      const app = createAuthenticatedApp();
+      await registerRoutes(createServer(), app);
+
+      const res = await request(app)
+        .post("/api/assessments/bulk")
+        .send({ assessments: [validPayload, { ...validPayload, patientName: "Jane Doe" }] });
+
+      expect(res.status).toBe(201);
+      expect(res.body).toHaveProperty("count", 2);
+      expect(res.body.assessments).toHaveLength(2);
+    } finally {
+      batchInferSpy.mockRestore();
+      queueSpy.mockRestore();
+    }
   });
 });

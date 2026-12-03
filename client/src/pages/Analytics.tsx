@@ -9,6 +9,7 @@ import { EmptyState } from "@/components/EmptyState";
 import { formatReadableDate } from "@/utils/dateFormat";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
+import { ApiClient } from "@/lib/apiClient";
 
 const COLORS = {
   LOW: "#10b981", // Emerald 500
@@ -22,7 +23,7 @@ export default function Analytics() {
 
   const handleResearchExport = async () => {
     try {
-      const response = await fetch("/api/exports/research.csv");
+      const response = await ApiClient.requestRaw("/api/exports/research.csv");
       if (!response.ok) throw new Error("Export failed");
       
       const blob = await response.blob();

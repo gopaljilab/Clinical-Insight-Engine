@@ -6,6 +6,7 @@ import { requireAuth, requireVerified } from "../auth";
 import { api } from "@shared/routes";
 import { storage } from "../storage";
 import { MLService } from "../services/mlService";
+import { buildAssessmentRecord } from "../services/assessmentRecord";
 import { validateDTO } from "../middleware/validateDTO";
 import { mlLimiter } from "../middleware/rateLimit";
 
@@ -37,11 +38,37 @@ mlRouter.post(
       if (MLService.activeInferenceRequests.has(requestFingerprint)) {
         return res.status(409).json({ message: "api.errors.bulkProcessing" });
       }
+      MLService.activeInferenceRequests.add(requestFingerprint);
 
       const { getAssessmentQueue } = await import("../queue");
       const assessmentQueue = getAssessmentQueue();
       if (!assessmentQueue) {
-        return res.status(503).json({ message: "api.errors.assessmentQueueUnavailable" });
+        const CHUNK_SIZE = 50;
+        const createdAssessments = [];
+
+        for (let i = 0; i < input.length; i += CHUNK_SIZE) {
+          const chunk = input.slice(i, i + CHUNK_SIZE);
+          const { predictions, isFallback } = await MLService.runAssessmentInferenceBatch(
+            chunk,
+            batchId,
+            { throwOnFailure: true },
+          );
+          const chunkCreated = await Promise.all(
+            chunk.map((item: Record<string, any>, idx: number) =>
+              storage.createAssessment(
+                buildAssessmentRecord(item, predictions[idx], userId, userEmail, isFallback),
+              ),
+            ),
+          );
+          createdAssessments.push(...chunkCreated);
+        }
+
+        return res.status(201).json({
+          message: "api.messages.bulkCompleted",
+          assessments: createdAssessments,
+          count: createdAssessments.length,
+          batchId,
+        });
       }
 
       const job = await assessmentQueue.add("predictBatch", {
@@ -59,8 +86,15 @@ mlRouter.post(
       if (err instanceof z.ZodError) {
         return res.status(400).json({ message: "api.errors.invalidBulkFormat" });
       }
+      if ((err as Error & { statusCode?: number }).statusCode === 503) {
+        return res.status(503).json({ message: "ML inference service is unavailable. Please retry shortly." });
+      }
       logger.error({ err, batchId }, "Bulk create error");
       return res.status(500).json({ message: "api.errors.failedToQueueBulk" });
+    } finally {
+      if (requestFingerprint) {
+        MLService.activeInferenceRequests.delete(requestFingerprint);
+      }
     }
   }
 );
