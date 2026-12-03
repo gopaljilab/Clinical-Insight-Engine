@@ -170,7 +170,9 @@ export function AuthFlow({ initialMode = "login", onSuccess }: AuthFlowProps) {
     try {
       // Both login and register use the DB-backed verify-email endpoint.
       // verify-otp was checking an in-memory map never populated by the login route.
-      await ApiClient.post("/api/auth/verify-email", { email, code: otp });
+      const verifyResult = await ApiClient.post<{
+        user?: { id?: string; email: string; name: string; role?: string | null };
+      }>("/api/auth/verify-email", { email, code: otp });
       
       if (rememberMe) {
         localStorage.setItem("auth_remember_email", email);
@@ -178,7 +180,10 @@ export function AuthFlow({ initialMode = "login", onSuccess }: AuthFlowProps) {
         localStorage.removeItem("auth_remember_email");
       }
       
-      queryClient.invalidateQueries({ queryKey: ["/api/auth/me"] });
+      if (verifyResult?.user) {
+        queryClient.setQueryData(["/api/auth/me"], { user: verifyResult.user });
+      }
+      await queryClient.invalidateQueries({ queryKey: ["/api/auth/me"] });
       if (onSuccess) {
         onSuccess();
       } else {
@@ -197,18 +202,7 @@ export function AuthFlow({ initialMode = "login", onSuccess }: AuthFlowProps) {
     setError(null);
     setIsLoading(true);
     try {
-      const response = await fetch("/api/auth/resend-otp", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, mode }),
-      });
-      
-      if (!response.ok) {
-        const data = await response.json().catch(() => null);
-        throw new Error(data?.message || "Failed to resend code.");
-      }
-      
-      const data = await response.json();
+      const data = await ApiClient.post<{ devOtp?: string }>("/api/auth/resend-otp", { email, mode });
       setCountdown(600);
       setResendCooldown(60);
       if (data?.devOtp) {

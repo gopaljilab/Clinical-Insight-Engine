@@ -603,7 +603,7 @@ return res.status(400).json({ message: (outcome as any).message });
       loginStatus: "login_success",
     });
 
-    return res.json({ success: true, user: { id, email, name } });
+    return res.json({ success: true, user: { id, email, name, role } });
   });
 
   // ─── Email Verification (DB-backed) ────────────────────────────────────
@@ -652,7 +652,11 @@ return res.status((outcome as any).status ?? 400).json({ message: (outcome as an
         loginStatus: "email_verified",
       });
 
-      return res.json({ success: true, message: "Email verified successfully.", user: { id: user.id, email: user.email, name: user.fullName } });
+      return res.json({
+        success: true,
+        message: "Email verified successfully.",
+        user: { id: user.id, email: user.email, name: user.fullName, role: user.role ?? "PATIENT" },
+      });
     } catch (err) {
       logger.error({ err }, "Email verification error");
       return res.status(500).json({ message: "Verification failed due to a server error." });

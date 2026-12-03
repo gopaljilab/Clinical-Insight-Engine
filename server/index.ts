@@ -39,7 +39,11 @@ import { initNotesSocket } from "./socket/notesSocket";
 import { rlsContextMiddleware } from "./middleware/rlsContext";
 import { createCorsMiddleware } from "./middleware/cors";
 import { drainRlsClients, getPoolMetrics } from "./db-rls";
-import { shouldUseSecureSessionCookie } from "./config/sessionCookie";
+import {
+  resolveTrustProxyHops,
+  shouldTrustSessionProxy,
+  shouldUseSecureSessionCookie,
+} from "./config/sessionCookie";
 
 import compression from "compression";
 
@@ -55,11 +59,8 @@ if (
   throw new Error("Rule-based prediction mode is not allowed in production.");
 }
 
-const trustProxyHopsValue = process.env.TRUST_PROXY_HOPS ?? "0";
-if (!/^\d+$/.test(trustProxyHopsValue)) {
-  throw new Error("TRUST_PROXY_HOPS must be a non-negative integer.");
-}
-app.set("trust proxy", Number(trustProxyHopsValue));
+const trustProxyHops = resolveTrustProxyHops(process.env);
+app.set("trust proxy", trustProxyHops);
 
 // CORS configuration - hardened to reject requests missing the Origin header in production
 const allowedOrigins = process.env.CORS_ORIGINS 
@@ -115,6 +116,13 @@ app.use(
     resave: false,
     saveUninitialized: false,
     rolling: true,
+    proxy: shouldTrustSessionProxy({
+      nodeEnv: process.env.NODE_ENV,
+      trustProxyHops,
+      render: process.env.RENDER,
+      renderServiceId: process.env.RENDER_SERVICE_ID,
+      vercel: process.env.VERCEL,
+    }),
     store: new PgSession({
       pool: getPool(),
       tableName: "session",
