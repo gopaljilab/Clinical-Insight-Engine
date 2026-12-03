@@ -145,6 +145,7 @@ export async function sendViaEmailJs(options: EmailOptions): Promise<boolean> {
       user_email: options.to,
       from_name: "Clinical Insight Engine",
       app_name: "Clinical Insight Engine",
+      company_name: "Clinical Insight Engine",
       subject: options.subject,
       message: options.text ?? options.subject,
       message_html: options.html ?? options.text ?? "",
@@ -360,14 +361,18 @@ export async function sendVerificationEmail(
     logDevOtp(email, code);
   }
 
+  const expiresAtFormatted = `${new Date(Date.now() + 10 * 60 * 1000).toISOString().slice(11, 16)} UTC`;
+
   return sendEmail({
     to: email,
     subject: "Your Clinical Insight Engine Verification Code",
     text: `Your verification code is: ${code}\n\nThis code expires in 10 minutes.\n\nIf you did not request this code, please ignore this email.`,
     templateParams: {
+      passcode: code,
       otp: code,
       code,
       verification_code: code,
+      time: expiresAtFormatted,
       expires_in: "10 minutes",
     },
     html: `

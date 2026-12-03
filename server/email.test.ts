@@ -261,8 +261,10 @@ describe("sendVerificationEmail", () => {
         template_params: expect.objectContaining({
           to_email: "gopaljikrj@gmail.com",
           email: "gopaljikrj@gmail.com",
+          passcode: "654321",
           otp: "654321",
           code: "654321",
+          time: expect.stringMatching(/^\d{2}:\d{2} UTC$/),
         }),
       });
       expect(mockResendEmailsSend).not.toHaveBeenCalled();
