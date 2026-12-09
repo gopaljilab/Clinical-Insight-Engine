@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils";
 export type RiskSeverity = "LOW" | "MODERATE" | "HIGH";
 
 export interface SkiperSeverityCardProps extends React.HTMLAttributes<HTMLDivElement> {
-  severity: RiskSeverity;
+  severity?: RiskSeverity | null;
   children: React.ReactNode;
   className?: string;
   showShimmer?: boolean;
@@ -44,7 +44,8 @@ const severityConfig: Record<
  * SkiperSeverityCard
  * From: Skiper UI (https://skiper-ui.com/)
  * Creative risk container featuring dynamic color-calibrated ambient border
- * and severity glows (Low, Moderate, High) tailored for clinical decision support.
+ * and severity glows (Low, Moderate, High), falling back to neutral card
+ * styling when severity is absent or invalid.
  */
 export function SkiperSeverityCard({
   severity,
@@ -54,7 +55,7 @@ export function SkiperSeverityCard({
   ...props
 }: SkiperSeverityCardProps) {
   const shouldReduceMotion = useReducedMotion();
-  const config = severityConfig[severity] || severityConfig.LOW;
+  const config = severity ? severityConfig[severity] ?? null : null;
 
   return (
     <div
@@ -62,18 +63,25 @@ export function SkiperSeverityCard({
         "relative overflow-hidden rounded-2xl border border-border/70 bg-card/90 p-6 backdrop-blur-md transition-all duration-300",
         className
       )}
-      style={{
-        boxShadow: `0 10px 30px -10px ${config.glowColor}`,
-      }}
+      style={
+        config
+          ? { boxShadow: `0 10px 30px -10px ${config.glowColor}` }
+          : undefined
+      }
       {...props}
     >
       {/* Top accent gradient border */}
-      <div
-        className={cn("pointer-events-none absolute inset-x-0 top-0 h-1 bg-gradient-to-r", config.borderGradient)}
-      />
+      {config && (
+        <div
+          className={cn(
+            "pointer-events-none absolute inset-x-0 top-0 h-1 bg-gradient-to-r",
+            config.borderGradient
+          )}
+        />
+      )}
 
       {/* Shimmer pulse effect */}
-      {showShimmer && !shouldReduceMotion && (
+      {config && showShimmer && !shouldReduceMotion && (
         <motion.div
           className="pointer-events-none absolute -inset-full opacity-20"
           animate={{
