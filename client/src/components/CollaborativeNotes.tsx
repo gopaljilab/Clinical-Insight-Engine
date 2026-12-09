@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -26,9 +26,11 @@ export function CollaborativeNotes({ assessmentId, section = "general" }: Collab
   const scrollRef = useRef<HTMLDivElement>(null);
   const wsRef = useRef<WebSocket | null>(null);
 
-  // Use a string key matching the format used in other query keys.
-  // We use queryKey as an array, as required by TanStack query v5
-  const queryKey = ["/api/assessments", assessmentId, "notes"];
+  // Keep stable array reference for WebSocket effect dependencies.
+  const queryKey = useMemo(
+    () => ["/api/assessments", assessmentId, "notes"] as const,
+    [assessmentId],
+  );
 
   const { data: allNotes = [], isLoading } = useQuery<NoteWithUser[]>({
     queryKey,
@@ -102,20 +104,25 @@ export function CollaborativeNotes({ assessmentId, section = "general" }: Collab
   };
 
   return (
-    <Card className="flex flex-col h-[400px]">
-      <CardHeader className="py-3 px-4 border-b bg-muted/30">
-        <CardTitle className="text-sm font-medium flex items-center gap-2">
-          <MessageSquare className="w-4 h-4" />
-          Collaborative Notes {section !== "general" && `- ${section}`}
-        </CardTitle>
+    <Card className="flex flex-col h-[400px] border-slate-200 dark:border-slate-800 shadow-xs">
+      <CardHeader className="py-3 px-4 border-b border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60">
+        <div className="flex items-center justify-between gap-2">
+          <CardTitle className="text-sm font-bold flex items-center gap-2 text-[#0F172A] dark:text-slate-100">
+            <MessageSquare className="w-4 h-4 text-[#2563EB]" aria-hidden="true" />
+            Collaborative Notes {section !== "general" && `- ${section}`}
+          </CardTitle>
+          <span className="text-xs font-medium text-[#64748B] dark:text-slate-400 tabular-nums">
+            {notes.length} {notes.length === 1 ? "note" : "notes"}
+          </span>
+        </div>
       </CardHeader>
       <CardContent className="flex-1 p-0 flex flex-col overflow-hidden">
         <ScrollArea className="flex-1 p-4" ref={scrollRef}>
           {isLoading ? (
             <div className="text-center text-sm text-muted-foreground py-4">Loading notes...</div>
           ) : notes.length === 0 ? (
-            <div className="text-center text-sm text-muted-foreground py-8">
-              No notes yet. Be the first to add a note.
+            <div role="status" className="text-center text-sm text-muted-foreground py-8 px-4">
+              No collaborative notes yet. Use the input below to add context for the care team.
             </div>
           ) : (
             <div className="space-y-4">
@@ -152,13 +159,14 @@ export function CollaborativeNotes({ assessmentId, section = "general" }: Collab
                 }
               }}
             />
-            <Button 
-              type="submit" 
-              size="icon" 
+            <Button
+              type="submit"
               disabled={!newNote.trim() || addNoteMutation.isPending}
-              className="shrink-0 h-[40px] w-[40px]"
+              aria-label="Add collaborative note"
+              className="shrink-0 min-h-11 px-4 gap-1.5"
             >
-              <Send className="w-4 h-4" />
+              <Send className="w-4 h-4" aria-hidden="true" />
+              <span className="text-xs font-semibold">Add Note</span>
             </Button>
           </form>
         </div>

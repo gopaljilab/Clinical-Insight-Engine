@@ -185,3 +185,50 @@ test.each([null, undefined, Number.NaN])(
     expect(screen.getAllByText("N/A").length).toBeGreaterThanOrEqual(1);
   },
 );
+
+test("renders sticky section navigator, empty longitudinal state when < 2 assessments exist, and grouped recommendations", () => {
+  const scrollIntoViewMock = vi.fn();
+  Element.prototype.scrollIntoView = scrollIntoViewMock;
+
+  const richAssessment = {
+    ...mockAssessment,
+    recommendations: [
+      {
+        id: "rec-1",
+        title: "Order Confirmatory HbA1c Test",
+        description: "Confirm glycemic control with laboratory HbA1c.",
+        urgency: "high",
+        audience: "clinician",
+      },
+      {
+        id: "rec-2",
+        title: "Structured Nutrition and Walking",
+        description: "Incorporate post-meal activity and fiber targets.",
+        urgency: "medium",
+        audience: "clinician",
+      },
+    ],
+  };
+
+  render(<AssessmentResult assessment={richAssessment as any} />);
+
+  const nav = screen.getByRole("navigation", { name: "Assessment sections" });
+  expect(nav).toBeInTheDocument();
+  for (const label of ["Overview", "Risk Factors", "Risk Simulator", "Trends", "Recommendations", "Notes"]) {
+    expect(screen.getByRole("button", { name: label })).toBeInTheDocument();
+  }
+
+  fireEvent.click(screen.getByRole("button", { name: "Recommendations" }));
+  expect(screen.getByRole("button", { name: "Recommendations" })).toHaveAttribute("aria-current", "location");
+
+  expect(screen.getByText("Additional assessments are needed to display meaningful risk trends.")).toBeInTheDocument();
+  expect(screen.queryByTestId("line-chart")).not.toBeInTheDocument();
+
+  expect(screen.getByText(/AI \/ Model-Generated Suggestions only/i)).toBeInTheDocument();
+  expect(screen.getAllByText(/Model-Suggested \(Unreviewed\)/i).length).toBeGreaterThan(0);
+
+  const diagnosticToggle = screen.getByRole("button", { name: /Diagnostic Testing/i });
+  expect(diagnosticToggle).toHaveAttribute("aria-expanded", "true");
+  fireEvent.click(diagnosticToggle);
+  expect(diagnosticToggle).toHaveAttribute("aria-expanded", "false");
+});
