@@ -1,4 +1,4 @@
-import { jsPDF } from "jspdf";
+import { jsPDF, type jsPDFOptions } from "jspdf";
 import { type AssessmentResponse } from "@shared/routes";
 
 type ReportAssessment = AssessmentResponse;
@@ -118,17 +118,20 @@ function getRiskColor(category?: string): string {
   }
 }
 
+export interface PdfTextOptions {
+  size?: number;
+  font?: "normal" | "bold" | "italic" | "bolditalic";
+  color?: string;
+  maxWidth?: number;
+  lineHeight?: number;
+}
+
 function getReportFilename(assessment: ReportAssessment): string {
   const id = assessment.id ?? "report";
   const patient = (assessment.patientName || "patient").replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "");
   return `ehr-clinical-report-${patient || "patient"}-${id}.pdf`;
 }
 
-// Extend jsPDF with the custom helpers this file uses.
-// These are lightweight wrappers so TS can compile; the runtime implementation
-// already exists elsewhere in the codebase when PDFs are actually generated.
-// If those helpers aren't present at runtime, PDF export may still fail, but
-// TypeScript compilation will succeed.
 declare module "jspdf" {
   interface jsPDF {
     moveDown: (lines: number) => jsPDF;
@@ -136,29 +139,26 @@ declare module "jspdf" {
     sectionTitle: (title: string) => jsPDF;
     keyValueRows: (rows: Array<[string, string]>, columns?: number) => jsPDF;
     bullet: (text: string) => jsPDF;
-    textAt: (text: string, x: number, y: number, opts?: any) => jsPDF;
+    textAt: (text: string, x: number, y: number, opts?: PdfTextOptions) => jsPDF;
     y: number;
-
-
   }
 }
-
-
 
 function ensurePageSpace(pdf: jsPDF, y: number, requiredHeight: number): number {
   if (y + requiredHeight > PAGE_HEIGHT - MARGIN) {
     pdf.addPage();
-    return MARGIN;
+    return MARGIN + 10;
   }
   return y;
 }
 
 function addSectionTitle(pdf: jsPDF, title: string, y: number): number {
+  const nextY = ensurePageSpace(pdf, y, 36);
   pdf.setFont("helvetica", "bold");
   pdf.setFontSize(12);
   pdf.setTextColor(SLATE);
-  pdf.text(title, MARGIN, y);
-  return y + 22;
+  pdf.text(title, MARGIN, nextY);
+  return nextY + 22;
 }
 
 function addWrappedText(
@@ -173,19 +173,20 @@ function addWrappedText(
   pdf.setFont("helvetica", "normal");
   pdf.setFontSize(fontSize);
   pdf.setTextColor(MUTED);
-  const lines = pdf.splitTextToSize(text, maxWidth);
-  pdf.text(lines, x, y);
-  return y + lines.length * lineHeight;
+  const lines = pdf.splitTextToSize(text, maxWidth) as string[];
+  const nextY = ensurePageSpace(pdf, y, Math.max(1, lines.length) * lineHeight + 4);
+  pdf.text(lines, x, nextY);
+  return nextY + lines.length * lineHeight;
 }
 
 function addBulletList(pdf: jsPDF, items: string[], x: number, y: number, maxWidth: number): number {
-  pdf.setFont("helvetica", "normal");
-  pdf.setFontSize(10);
-  pdf.setTextColor(MUTED);
-
   items.forEach((item) => {
     const lines = pdf.splitTextToSize(item, maxWidth - 16) as string[];
     const textLines = lines.map((line, index) => (index === 0 ? `• ${line}` : `  ${line}`));
+    y = ensurePageSpace(pdf, y, Math.max(1, textLines.length) * 14 + 6);
+    pdf.setFont("helvetica", "normal");
+    pdf.setFontSize(10);
+    pdf.setTextColor(MUTED);
     pdf.text(textLines, x, y);
     y += textLines.length * 14 + 4;
   });
@@ -334,9 +335,97 @@ function getPatientSummaryFilename(patientName: string): string {
   return `patient-longitudinal-summary-${patient || "patient"}.pdf`;
 }
 
-/**  Pdf Document. */
+/** PdfDocument wraps jsPDF's instance methods so fluent cursor helpers work reliably at runtime. */
 export class PdfDocument extends jsPDF {
   y: number = MARGIN;
+
+  private readonly baseText: (
+    text: string | string[],
+    x: number,
+    y: number,
+    options?: any,
+    transform?: any,
+  ) => jsPDF;
+  private readonly baseLine: (
+    x1: number,
+    y1: number,
+    x2: number,
+    y2: number,
+    style?: string | null,
+  ) => jsPDF;
+  private readonly baseRect: (
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    style?: string | null,
+  ) => jsPDF;
+
+  constructor(options?: jsPDFOptions) {
+    super(options);
+
+    // jsPDF attaches `text`, `line`, and `rect` as own instance properties inside `super()`,
+    // which would otherwise shadow subclass prototype methods. Capture them and rebind on `this`.
+    this.baseText = (this.text as unknown as typeof this.baseText).bind(this);
+    this.baseLine = this.line.bind(this);
+    this.baseRect = this.rect.bind(this);
+
+    const fluentText = (
+      text: string | string[],
+      x: number,
+      yOrOptions?: number | PdfTextOptions,
+      options?: any,
+      transform?: any,
+    ): jsPDF => {
+      if (typeof yOrOptions === "object" && yOrOptions !== null) {
+        const opts = yOrOptions;
+        const size = opts.size ?? 10;
+        const lineHeight = opts.lineHeight ?? Math.max(12, Math.round(size * 1.35));
+        const content = Array.isArray(text) ? text.join(" ") : String(text ?? "");
+
+        this.setFont("helvetica", opts.font ?? "normal");
+        this.setFontSize(size);
+        this.setTextColor(opts.color ?? MUTED);
+
+        if (opts.maxWidth) {
+          this.y = addWrappedText(this, content, x, this.y, opts.maxWidth, size, lineHeight);
+          return this;
+        }
+
+        this.y = ensurePageSpace(this, this.y, lineHeight + 4);
+        this.baseText(content, x, this.y);
+        this.y += lineHeight;
+        return this;
+      }
+
+      return this.baseText(text, x, yOrOptions as number, options, transform);
+    };
+
+    this.text = fluentText as typeof this.text;
+
+    this.line = (x1: number, y1: number, x2: number, y2: number, styleOrColor?: string | null): jsPDF => {
+      if (typeof styleOrColor === "string" && styleOrColor.startsWith("#")) {
+        this.setDrawColor(styleOrColor);
+        this.setLineWidth(0.75);
+        return this.baseLine(x1, y1, x2, y2, "S");
+      }
+      return this.baseLine(x1, y1, x2, y2, styleOrColor);
+    };
+
+    this.rect = (x: number, y: number, w: number, h: number, styleOrColor?: string | null): jsPDF => {
+      if (typeof styleOrColor === "string" && styleOrColor.startsWith("#")) {
+        this.setFillColor(styleOrColor);
+        return this.baseRect(x, y, w, h, "F");
+      }
+      return this.baseRect(x, y, w, h, styleOrColor);
+    };
+  }
+
+  text(text: string | string[], x: number, y: number, options?: any, transform?: any): jsPDF;
+  text(text: string | string[], x: number, options: PdfTextOptions): jsPDF;
+  text(): jsPDF {
+    return this;
+  }
 
   ensureSpace = (requiredHeight: number): jsPDF => {
     this.y = ensurePageSpace(this, this.y, requiredHeight);
@@ -349,12 +438,12 @@ export class PdfDocument extends jsPDF {
   };
 
   bullet = (text: string): jsPDF => {
-    this.y = addBulletList(this, [text], MARGIN + 10, this.y, CONTENT_WIDTH - 10);
+    this.y = addBulletList(this, [String(text ?? "")], MARGIN + 10, this.y, CONTENT_WIDTH - 10);
     return this;
   };
 
-  keyValueRows = (rows: Array<[string, string]>): jsPDF => {
-    this.y = addKeyValueRows(this, rows, this.y);
+  keyValueRows = (rows: Array<[string, string]>, columns = 2): jsPDF => {
+    this.y = addKeyValueRows(this, rows, this.y, columns);
     return this;
   };
 
@@ -363,45 +452,13 @@ export class PdfDocument extends jsPDF {
     return this;
   };
 
-  textAt = (text: string, x: number, y: number, options?: any): jsPDF => {
-    if (options) {
-      if (options.size) this.setFontSize(options.size);
-      if (options.font) this.setFont("helvetica", options.font);
-      if (options.color) this.setTextColor(options.color);
-    }
-    super.text(text, x, y);
+  textAt = (text: string, x: number, y: number, options?: PdfTextOptions): jsPDF => {
+    this.setFontSize(options?.size ?? 10);
+    this.setFont("helvetica", options?.font ?? "normal");
+    this.setTextColor(options?.color ?? MUTED);
+    this.baseText(String(text ?? ""), x, y);
     return this;
   };
-
-  /**
-     * Text.
-     * @param text - The text parameter.
-     * @param x - The x parameter.
-     * @param y - The y parameter.
-     * @param options - The options parameter.
-     * @param transform - The transform parameter.
-     * @returns The result of the operation.
-     */
-    text(text: string | string[], x: number, y?: number | any, options?: any, transform?: any): jsPDF {
-    if (typeof y === "object" && y !== null) {
-      const opts = y;
-      if (opts.size) this.setFontSize(opts.size);
-      if (opts.font) this.setFont("helvetica", opts.font);
-      if (opts.color) this.setTextColor(opts.color);
-      
-      if (opts.maxWidth) {
-         this.y = addWrappedText(this, String(text), x, this.y, opts.maxWidth, opts.size || 10, opts.lineHeight || 14);
-         return this;
-      } else {
-         super.text(String(text), x, this.y);
-         if (opts.lineHeight) this.y += opts.lineHeight;
-         else this.y += 14;
-         return this;
-      }
-    } else {
-       return super.text(text, x, y, options, transform);
-    }
-  }
 }
 
 /**
@@ -435,13 +492,15 @@ export function downloadPatientSummaryPdf(assessments: PatientSummaryAssessment[
   } else {
     summary.historyRows.slice(0, 12).forEach(([date, riskScore, category, bmi, hba1c]) => {
       pdf.ensureSpace(36);
-      pdf.rect(MARGIN, pdf.y - 28, CONTENT_WIDTH, 28, LIGHT_FILL);
-      pdf.textAt(date, MARGIN + 10, pdf.y - 18, { size: 8.5, font: "bold", color: SLATE });
-      pdf.textAt(`Risk ${riskScore} (${category})`, MARGIN + 170, pdf.y - 18, { size: 8.5, color: MUTED });
-      pdf.textAt(`BMI ${bmi}`, MARGIN + 320, pdf.y - 18, { size: 8.5, color: MUTED });
-      pdf.textAt(`HbA1c ${hba1c}`, MARGIN + 410, pdf.y - 18, { size: 8.5, color: MUTED });
-      pdf.y -= 34;
+      const rowTop = pdf.y;
+      pdf.rect(MARGIN, rowTop, CONTENT_WIDTH, 26, LIGHT_FILL);
+      pdf.textAt(date, MARGIN + 10, rowTop + 17, { size: 8.5, font: "bold", color: SLATE });
+      pdf.textAt(`Risk ${riskScore} (${category})`, MARGIN + 170, rowTop + 17, { size: 8.5, color: MUTED });
+      pdf.textAt(`BMI ${bmi}`, MARGIN + 330, rowTop + 17, { size: 8.5, color: MUTED });
+      pdf.textAt(`HbA1c ${hba1c}`, MARGIN + 425, rowTop + 17, { size: 8.5, color: MUTED });
+      pdf.y = rowTop + 34;
     });
+    pdf.moveDown(6);
   }
 
   pdf.sectionTitle("Recent Key Risk Factors");
@@ -479,7 +538,6 @@ export function downloadPatientSummaryPdf(assessments: PatientSummaryAssessment[
  */
 export function downloadClinicalAssessmentPdf(assessment: ReportAssessment) {
   const pdf = new PdfDocument({ unit: "pt", format: "letter" });
-  let y = 50;
 
   const reportDate = formatDate(new Date().toISOString());
   const riskCategory = formatValue(assessment.riskCategory);
@@ -496,11 +554,6 @@ export function downloadClinicalAssessmentPdf(assessment: ReportAssessment) {
     "Use the factor breakdown to prioritize follow-up labs, counselling, or referrals.",
     "Compare this assessment with prior visits to identify meaningful trajectory changes.",
   ];
-  const recommendations = Array.isArray(assessment.recommendations)
-    ? assessment.recommendations
-        .map((recommendation) => `${recommendation.title}${recommendation.description ? `: ${recommendation.description}` : ""}`)
-        .slice(0, 6)
-    : [];
 
   const explanation = assessment.explanation;
 
@@ -510,7 +563,7 @@ export function downloadClinicalAssessmentPdf(assessment: ReportAssessment) {
   pdf.text("EHR Clinical Assessment Report", MARGIN, { size: 21, font: "bold", color: SLATE });
   pdf.moveDown(4);
   pdf.text(`Report ID: ${reportId}`, MARGIN, { size: 9, color: MUTED });
-  pdf.text(`Generated: ${formatDate(new Date().toISOString())}`, MARGIN, { size: 9, color: MUTED });
+  pdf.text(`Generated: ${reportDate}`, MARGIN, { size: 9, color: MUTED });
   pdf.text("Report Version: 1.0", MARGIN, { size: 9, color: MUTED });
   pdf.text("Classification: Clinical Decision Support — Not a Standalone Diagnosis", MARGIN, { size: 9, color: MUTED });
   pdf.moveDown(6);
@@ -523,11 +576,6 @@ export function downloadClinicalAssessmentPdf(assessment: ReportAssessment) {
     ["Patient ID / Visit ID", `V-${assessment.id ?? "N/A"}`],
     ["Provider Organization", "Clinical Insight Engine"],
   ]);
-
-  pdf.setDrawColor(220, 226, 232);
-  pdf.setLineWidth(0.5);
-  pdf.line(MARGIN, y, PAGE_WIDTH - MARGIN, y);
-  y += 20;
 
 
 
@@ -605,14 +653,20 @@ export function downloadClinicalAssessmentPdf(assessment: ReportAssessment) {
       pdf.moveDown(4);
       explanation.topContributors.forEach((factor) => {
         const impactLabel = factor.impact === "positive" ? "Increases Risk" : "Reduces Risk";
-        pdf.ensureSpace(50);
+        const descLines = pdf.splitTextToSize(factor.description || "", CONTENT_WIDTH - 125) as string[];
+        const cardHeight = Math.max(44, 24 + Math.max(1, descLines.length) * 12);
+        pdf.ensureSpace(cardHeight + 10);
+        const cardTop = pdf.y;
         pdf.setFillColor(248, 250, 252);
-        pdf.rect(MARGIN, pdf.y, CONTENT_WIDTH, 44, "F");
-        pdf.text(factor.name, MARGIN + 8, { size: 10, font: "bold", color: SLATE, lineHeight: 14 });
-        pdf.text(factor.description || "", MARGIN + 8, { size: 8.5, color: MUTED, maxWidth: CONTENT_WIDTH - 50, lineHeight: 12 });
-        pdf.textAt(impactLabel, PAGE_WIDTH - MARGIN - 90, pdf.y - 8, { size: 7.5, color: factor.impact === "positive" ? DANGER : SUCCESS });
-        pdf.textAt(`Strength: ${factor.strength}%`, PAGE_WIDTH - MARGIN - 90, pdf.y + 4, { size: 7.5, color: MUTED });
-        pdf.moveDown(12);
+        pdf.rect(MARGIN, cardTop, CONTENT_WIDTH, cardHeight, "F");
+        pdf.textAt(factor.name || "Risk Factor", MARGIN + 8, cardTop + 15, { size: 10, font: "bold", color: SLATE });
+        pdf.setFont("helvetica", "normal");
+        pdf.setFontSize(8.5);
+        pdf.setTextColor(MUTED);
+        pdf.text(descLines, MARGIN + 8, cardTop + 29);
+        pdf.textAt(impactLabel, PAGE_WIDTH - MARGIN - 96, cardTop + 15, { size: 7.5, font: "bold", color: factor.impact === "positive" ? DANGER : SUCCESS });
+        pdf.textAt(`Strength: ${factor.strength ?? "N/A"}%`, PAGE_WIDTH - MARGIN - 96, cardTop + 28, { size: 7.5, color: MUTED });
+        pdf.y = cardTop + cardHeight + 10;
       });
       pdf.moveDown(4);
     }
@@ -628,23 +682,25 @@ export function downloadClinicalAssessmentPdf(assessment: ReportAssessment) {
 
   pdf.sectionTitle("Personalized Health Insights");
 
-const insights = [];
+  const insights: string[] = [];
 
-if (assessment.bmi >= 25) {
-  insights.push("Weight management may help reduce diabetes risk.");
-}
+  const bmiVal = toNumber(assessment.bmi);
+  if (bmiVal !== null && bmiVal >= 25) {
+    insights.push("Weight management may help reduce diabetes risk.");
+  }
 
-if (assessment.hba1cLevel >= 5.7) {
-  insights.push("Maintain regular HbA1c monitoring and glucose control.");
-}
+  const hba1cVal = toNumber(assessment.hba1cLevel);
+  if (hba1cVal !== null && hba1cVal >= 5.7) {
+    insights.push("Maintain regular HbA1c monitoring and glucose control.");
+  }
 
-if (assessment.smokingHistory === "current") {
-  insights.push("Smoking cessation can significantly improve long-term health.");
-}
+  if (assessment.smokingHistory === "current") {
+    insights.push("Smoking cessation can significantly improve long-term health.");
+  }
 
-if (insights.length === 0) {
-  insights.push("Maintain your healthy lifestyle and continue regular checkups.");
-}
+  if (insights.length === 0) {
+    insights.push("Maintain your healthy lifestyle and continue regular checkups.");
+  }
 
 insights.forEach((item) => pdf.bullet(item));
 
@@ -657,18 +713,21 @@ insights.forEach((item) => pdf.bullet(item));
   pdf.moveDown(2);
   patientAdvice.forEach((action) => pdf.bullet(action));
 
-  if (assessment.recommendations && assessment.recommendations.length > 0) {
+  if (Array.isArray(assessment.recommendations) && assessment.recommendations.length > 0) {
     pdf.ensureSpace(24);
     pdf.text("Generated Recommendations", MARGIN, { size: 10.5, font: "bold", color: SLATE });
     pdf.moveDown(2);
     assessment.recommendations.slice(0, 6).forEach((rec) => {
-      pdf.ensureSpace(26);
-      pdf.text(rec.title, MARGIN + 10, { size: 10, font: "bold", color: SLATE, lineHeight: 13 });
-      pdf.text(rec.description, MARGIN + 10, { size: 9, color: MUTED, maxWidth: CONTENT_WIDTH - 10, lineHeight: 12 });
-      if (rec.urgency) {
-        pdf.textAt(`Urgency: ${rec.urgency.toUpperCase()}`, MARGIN + 10, pdf.y - 2, { size: 7.5, color: MUTED });
+      if (!rec) return;
+      pdf.ensureSpace(40);
+      pdf.text(rec.title || "Clinical Recommendation", MARGIN + 10, { size: 10, font: "bold", color: SLATE, lineHeight: 13 });
+      if (rec.description) {
+        pdf.text(rec.description, MARGIN + 10, { size: 9, color: MUTED, maxWidth: CONTENT_WIDTH - 10, lineHeight: 12 });
       }
-      pdf.moveDown(10);
+      if (rec.urgency) {
+        pdf.text(`Urgency: ${String(rec.urgency).toUpperCase()}`, MARGIN + 10, { size: 7.5, color: MUTED, lineHeight: 11 });
+      }
+      pdf.moveDown(6);
     });
   }
 
@@ -735,10 +794,11 @@ export function downloadPatientHandoutPdf(
   pdf.moveDown(20);
 
   // Risk Level
+  const riskCategoryText = formatValue(assessment.riskCategory);
   pdf.sectionTitle(t("patientResult.riskLevel") || "Risk Level");
-  pdf.text(assessment.riskCategory.toUpperCase(), MARGIN, { size: 16, font: "bold", color: getRiskColor(assessment.riskCategory) });
+  pdf.text(riskCategoryText.toUpperCase(), MARGIN, { size: 16, font: "bold", color: getRiskColor(assessment.riskCategory) });
   pdf.moveDown(4);
-  pdf.text(`${t("patientResult.basedOnInfo") || "Based on the information provided, your estimated risk level is "} ${assessment.riskCategory.toLowerCase()}.`, MARGIN, { size: 11, color: MUTED, maxWidth: CONTENT_WIDTH, lineHeight: 14 });
+  pdf.text(`${t("patientResult.basedOnInfo") || "Based on the information provided, your estimated risk level is "} ${riskCategoryText.toLowerCase()}.`, MARGIN, { size: 11, color: MUTED, maxWidth: CONTENT_WIDTH, lineHeight: 14 });
   pdf.text(`${assessment.predictionMethod === "rule_based" || assessment.fallbackUsed ? "Rule-based estimate" : "ML model"} · ${assessment.modelVersion || "version not recorded"} · synthetic training data`, MARGIN, { size: 9, color: MUTED, maxWidth: CONTENT_WIDTH });
   pdf.moveDown(16);
 
@@ -748,9 +808,9 @@ export function downloadPatientHandoutPdf(
     pdf.ensureSpace(40);
     const impactText = factor.impact === "positive" ? (t("patientResult.increasesRisk") || "Increases risk") : (t("patientResult.reducesRisk") || "Reduces risk");
     const color = factor.impact === "positive" ? DANGER : SUCCESS;
-    pdf.text(`${factor.name} (${impactText})`, MARGIN, { size: 11, font: "bold", color: color });
+    pdf.text(`${factor.name || "Risk Factor"} (${impactText})`, MARGIN, { size: 11, font: "bold", color });
     pdf.moveDown(2);
-    pdf.text(factor.description, MARGIN, { size: 10, color: MUTED, maxWidth: CONTENT_WIDTH, lineHeight: 13 });
+    pdf.text(factor.description || "No description provided.", MARGIN, { size: 10, color: MUTED, maxWidth: CONTENT_WIDTH, lineHeight: 13 });
     pdf.moveDown(8);
   });
   pdf.moveDown(8);

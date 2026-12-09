@@ -410,7 +410,8 @@ export default function History() {
     if (!assessment) return;
     try {
       downloadClinicalAssessmentPdf(assessment as any);
-    } catch {
+    } catch (error) {
+      console.error("Failed to generate clinical assessment PDF:", error);
       toast({
         title: "Export failed",
         description: "Could not generate the PDF export. Please try again.",
@@ -493,7 +494,16 @@ export default function History() {
       return;
     }
 
-    downloadPatientSummaryPdf(sortedSelectedPatientHistory);
+    try {
+      downloadPatientSummaryPdf(sortedSelectedPatientHistory);
+    } catch (error) {
+      console.error("Failed to generate patient summary PDF:", error);
+      toast({
+        title: "Export failed",
+        description: "Could not generate the patient summary PDF. Please try again.",
+        variant: "destructive",
+      });
+    }
   };
 
   // Reset to first page when filters or sort change
