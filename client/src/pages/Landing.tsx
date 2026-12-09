@@ -13,6 +13,7 @@ import {
   Github,
   HeartPulse,
   Linkedin,
+  LineChart,
   LockKeyhole,
   Mail,
   MessageSquare,
@@ -27,6 +28,7 @@ import FeaturesSection from "@/components/landing/FeaturesSection";
 import StatsSection from "@/components/landing/StatsSection";
 import HowItWorksSection from "@/components/landing/HowItWorksSection";
 import CTASection from "@/components/landing/CTASection";
+import { SkiperTiltCard, VengeanceRadialGlowButton } from "@/components/premium";
 
 const navLinks = [
   { href: "#features", label: "Features" },
@@ -85,6 +87,139 @@ function BrandMark() {
   );
 }
 
+function DashboardPreview() {
+  return (
+    <div className="relative mx-auto max-w-xl">
+      <SkiperTiltCard
+        className="rounded-[2rem] bg-white/80 dark:bg-slate-900/80 p-3 shadow-[0_20px_50px_rgba(0,0,0,0.3)] shadow-blue-950/10 ring-1 ring-white/80 dark:ring-slate-800 backdrop-blur-md"
+        maxTilt={8}
+      >
+        <div className="overflow-hidden rounded-[1.5rem] bg-slate-950 text-white">
+          <div className="flex items-center justify-between border-b border-white/10 px-5 py-4">
+            <div>
+              <p className="text-sm font-semibold text-white">
+                Patient Risk Console
+              </p>
+              <p className="text-xs text-slate-400">
+                Preventive cardiometabolic assessment
+              </p>
+            </div>
+            <div className="rounded-full bg-emerald-400/15 px-3 py-1 text-xs font-bold text-emerald-300">
+              Live
+            </div>
+          </div>
+
+          <div className="grid gap-4 p-5 md:grid-cols-[0.9fr_1.1fr]">
+            <div className="rounded-2xl bg-white dark:bg-slate-950 p-4 text-slate-900 dark:text-slate-100">
+              <div className="mb-4 flex items-center justify-between">
+                <span className="text-sm font-bold text-slate-700 dark:text-slate-300">
+                  Risk Score
+                </span>
+                <span className="rounded-full bg-amber-100 dark:bg-amber-900/40 px-2.5 py-1 text-xs font-bold text-amber-700 dark:text-amber-300">
+                  Moderate
+                </span>
+              </div>
+              <div className="flex items-end gap-2">
+                <span className="text-5xl font-black tracking-tight text-[#1E293B] dark:text-slate-100">
+                  42
+                </span>
+                <span className="pb-2 text-sm font-bold text-slate-500 dark:text-slate-400">
+                  /100
+                </span>
+              </div>
+              <div className="mt-5 h-2 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+                <div className="h-full w-[42%] rounded-full bg-[#2563EB]" />
+              </div>
+              <div className="mt-5 space-y-3">
+                {["HbA1c elevation", "BMI trend", "Blood pressure"].map(
+                  (factor, index) => (
+                    <div
+                      key={factor}
+                      className="flex items-center justify-between text-sm"
+                    >
+                      <span className="font-medium text-slate-600 dark:text-slate-400">
+                        {factor}
+                      </span>
+                      <span className="font-bold text-[#2563EB] dark:text-blue-400">
+                        +{index + 7}%
+                      </span>
+                    </div>
+                  )
+                )}
+              </div>
+            </div>
+
+            <div className="rounded-2xl bg-white/10 dark:bg-slate-950/50 border border-transparent dark:border-slate-850/50 p-4">
+              <div className="mb-5 flex items-center justify-between">
+                <div>
+                  <p className="text-sm font-bold text-white">6 Month Trend</p>
+                  <p className="text-xs text-slate-400">
+                    Dynamic patient history
+                  </p>
+                </div>
+                <LineChart
+                  className="h-5 w-5 text-blue-300"
+                  aria-hidden="true"
+                />
+              </div>
+              <div className="h-36 w-full">
+                <svg
+                  className="h-full w-full"
+                  viewBox="0 0 240 120"
+                  preserveAspectRatio="none"
+                >
+                  <defs>
+                    <linearGradient
+                      id="trendGradient"
+                      x1="0"
+                      y1="0"
+                      x2="0"
+                      y2="1"
+                    >
+                      <stop
+                        offset="0%"
+                        stopColor="#14b8a6"
+                        stopOpacity="0.35"
+                      />
+                      <stop
+                        offset="100%"
+                        stopColor="#14b8a6"
+                        stopOpacity="0.0"
+                      />
+                    </linearGradient>
+                    <filter id="trendGlow">
+                      <feGaussianBlur stdDeviation="2" result="blur" />
+                      <feMerge>
+                        <feMergeNode in="blur" />
+                        <feMergeNode in="SourceGraphic" />
+                      </feMerge>
+                    </filter>
+                  </defs>
+                  <path
+                    d="M 0 90 C 30 95, 50 70, 80 60 C 110 50, 130 40, 160 38 C 190 36, 210 30, 240 25"
+                    stroke="#14b8a6"
+                    strokeWidth="2.5"
+                    fill="none"
+                    strokeLinecap="round"
+                    filter="url(#trendGlow)"
+                  />
+                  <path
+                    d="M 0 90 C 30 95, 50 70, 80 60 C 110 50, 130 40, 160 38 C 190 36, 210 30, 240 25 L 240 120 L 0 120 Z"
+                    fill="url(#trendGradient)"
+                  />
+                </svg>
+              </div>
+              <div className="mt-5 rounded-2xl bg-emerald-400/10 p-3 text-sm text-emerald-200">
+                Earlier intervention window detected for metabolic markers.
+              </div>
+            </div>
+          </div>
+        </div>
+      </SkiperTiltCard>
+    </div>
+  );
+}
+
 export default function Landing() {
   const [, setLocation] = useLocation();
   const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(null);
@@ -123,20 +258,24 @@ export default function Landing() {
             >
               Login
             </button>
-            <button
+            <VengeanceRadialGlowButton
               type="button"
               onClick={() => setLocation("/login")}
-              className="inline-flex items-center justify-center gap-2 rounded-2xl bg-[#2563EB] px-5 py-3 text-sm font-black text-white shadow-lg shadow-blue-600/20 transition-all duration-200 hover:-translate-y-0.5 hover:scale-[1.02] hover:bg-blue-700 hover:shadow-xl hover:shadow-blue-600/25 focus:outline-none focus:ring-4 focus:ring-blue-200"
+              size="md"
+              className="rounded-2xl px-5 py-3 text-sm font-black text-white bg-[#2563EB]"
             >
               Get Started
               <ArrowRight className="h-4 w-4" aria-hidden="true" />
-            </button>
+            </VengeanceRadialGlowButton>
           </div>
         </nav>
       </header>
 
       <main>
-        <HeroSection onLogin={() => setLocation("/login")} />
+        <HeroSection
+          onLogin={() => setLocation("/login")}
+          dashboardPreview={<DashboardPreview />}
+        />
 
         {/* Problem/Solution Narrative */}
         <section className="px-5 py-20 sm:px-6 lg:px-8 border-b border-slate-100 dark:border-slate-800">

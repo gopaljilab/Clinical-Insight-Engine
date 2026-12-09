@@ -23,6 +23,11 @@ import { Textarea } from "@/components/ui/textarea";
 import { useTranslation } from "react-i18next";
 import i18next from "i18next";
 import { translatePatientAdvice } from "@/utils/adviceTranslator";
+import {
+  SkiperSeverityCard,
+  AnimasterCounter,
+  VengeanceRadialGlowButton,
+} from "@/components/premium";
 
 interface AssessmentResultProps {
   assessment: AssessmentResponse;
@@ -295,16 +300,17 @@ export function AssessmentResult({ assessment, onClearResult }: AssessmentResult
           </div>
 
           <div className="pdf-hide-buttons flex min-w-0 flex-wrap items-center gap-2 print:hidden">
-            <button
+            <VengeanceRadialGlowButton
               type="button"
               onClick={view === "clinician" ? generatePDF : () => generatePatientPDF(patientFactors, patientGuidance)}
               disabled={isGeneratingPDF || isGeneratingPatientPDF}
               aria-label={view === "clinician" ? t("patientResult.exportOfficial") : t("patientResult.exportPatientHandout")}
-              className="inline-flex min-h-10 max-w-full min-w-0 shrink-0 items-center justify-center gap-2 rounded-lg border border-emerald-700 bg-emerald-600 px-3 py-2 text-sm font-semibold text-white transition-colors hover:bg-emerald-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-wait disabled:opacity-60"
+              size="sm"
+              className="border-emerald-700 bg-emerald-600 text-white hover:bg-emerald-700"
             >
               {(isGeneratingPDF || isGeneratingPatientPDF) ? <Loader2 aria-hidden="true" className="h-4 w-4 shrink-0 animate-spin" /> : <FileText aria-hidden="true" className="h-4 w-4 shrink-0" />}
               <span className="min-w-0 break-words text-left">{(isGeneratingPDF || isGeneratingPatientPDF) ? t("patientResult.generating") : view === "clinician" ? t("patientResult.exportOfficial") : t("patientResult.exportPatientHandout")}</span>
-            </button>
+            </VengeanceRadialGlowButton>
             <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2 rounded-xl border border-border/70 bg-muted/30 p-1.5" role="group" aria-label={t("patientResult.reportActions")}>
               <CopySummaryButton
                 assessment={assessment}
@@ -454,7 +460,16 @@ export function AssessmentResult({ assessment, onClearResult }: AssessmentResult
             >
               <WhatIfRiskSimulator assessment={assessment} onComparisonFactors={setWhatIfFactors} />
 
-              <div className="rounded-xl border border-primary/20 bg-primary/5 p-5">
+              <SkiperSeverityCard
+                severity={
+                  assessment.riskCategory === "HIGH"
+                    ? "HIGH"
+                    : assessment.riskCategory === "MODERATE"
+                    ? "MODERATE"
+                    : "LOW"
+                }
+                className="p-5"
+              >
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                   <div>
                     <p className="text-xs font-bold uppercase tracking-wide text-primary">{t("patientResult.clinicianDecision")}</p>
@@ -467,14 +482,14 @@ export function AssessmentResult({ assessment, onClearResult }: AssessmentResult
                     {assessment.riskCategory} {t("patientResult.riskLabel")}
                   </div>
                 </div>
-              </div>
+              </SkiperSeverityCard>
 
               {/* Clinician Top Metrics */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div className="bg-card border border-border p-5 rounded-xl shadow-sm">
                   <p className="text-sm font-medium text-muted-foreground mb-1">{t("patientResult.predictedRisk")}</p>
                   <p className="text-3xl font-bold font-display flex items-baseline gap-1">
-                    {riskScore}<span className="text-xl text-muted-foreground">%</span>
+                    <AnimasterCounter value={Number(assessment.riskScore) || 0} decimals={1} suffix="%" />
                   </p>
                   <p className="text-xs text-muted-foreground mt-2">
                     {assessment.predictionMethod === "rule_based" || assessment.fallbackUsed
