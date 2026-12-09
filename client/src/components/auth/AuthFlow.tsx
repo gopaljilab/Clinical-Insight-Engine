@@ -482,7 +482,7 @@ export function AuthFlow({ initialMode = "login", onSuccess }: AuthFlowProps) {
                <button
                  type="button"
                  onClick={() => { setError(null); setStep("forgot"); }}
-                 className="text-sm font-semibold text-blue-600 hover:text-blue-500 dark:text-blue-400"
+                 className="rounded text-sm font-semibold text-blue-600 hover:text-blue-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:text-blue-400"
                >
                  Forgot Password?
                </button>
@@ -503,7 +503,7 @@ export function AuthFlow({ initialMode = "login", onSuccess }: AuthFlowProps) {
             <button
               type="button"
               onClick={() => switchMode(mode === "login" ? "register" : "login")}
-              className="font-semibold text-blue-600 hover:text-blue-500 dark:text-blue-400"
+              className="rounded font-semibold text-blue-600 hover:text-blue-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:text-blue-400"
             >
               {mode === "login" ? "Register" : "Sign In"}
             </button>
