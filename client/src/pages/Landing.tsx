@@ -1,11 +1,10 @@
-import React, { useId, useState } from "react";
+import React from "react";
 import { useLocation } from "wouter";
 import {
   AlertTriangle,
   ArrowRight,
   Check,
   CheckCircle2,
-  ChevronDown,
   FileCode2,
   Github,
   HeartPulse,
@@ -18,52 +17,12 @@ import ThemeToggle from "@/components/ThemeToggle";
 import HeroSection from "@/components/landing/HeroSection";
 import FeaturesSection from "@/components/landing/FeaturesSection";
 import StatsSection from "@/components/landing/StatsSection";
-import HowItWorksSection from "@/components/landing/HowItWorksSection";
 import CTASection from "@/components/landing/CTASection";
-
-function StaticFaqItem({
-  question,
-  children,
-}: {
-  question: string;
-  children: React.ReactNode;
-}) {
-  const [open, setOpen] = useState(false);
-  const baseId = useId();
-  const buttonId = `${baseId}-btn`;
-  const panelId = `${baseId}-panel`;
-
-  return (
-    <div className="rounded-xl border border-slate-800 bg-slate-900 text-white shadow-sm">
-      <button
-        id={buttonId}
-        type="button"
-        aria-expanded={open}
-        aria-controls={panelId}
-        onClick={() => setOpen((o) => !o)}
-        className="flex w-full items-center justify-between gap-4 rounded-xl px-5 py-4 text-left text-base font-semibold text-white transition-colors hover:text-blue-300 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-400/70"
-      >
-        <span>{question}</span>
-        <ChevronDown
-          aria-hidden="true"
-          className={`h-4 w-4 shrink-0 text-blue-400 transition-transform duration-200 ${
-            open ? "rotate-180" : ""
-          }`}
-        />
-      </button>
-      {open && (
-        <div
-          id={panelId}
-          role="region"
-          aria-labelledby={buttonId}
-          className="border-t border-slate-800/70 px-5 pb-4 pt-3 text-sm leading-6 text-slate-300"
-        >
-          {children}
-        </div>
-      )}
-    </div>
-  );
-}
+import {
+  FaqItem,
+  ScrollProgress,
+  ScrollRiskStory,
+} from "@/components/landing/ScrollEffects";
 
 const navLinks = [
   { href: "#features", label: "Features" },
@@ -156,6 +115,8 @@ export default function Landing() {
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-50 via-blue-50/50 to-white text-slate-600 dark:from-slate-950 dark:via-slate-900 dark:to-slate-950 dark:text-slate-300 transition-colors duration-300">
+      <ScrollProgress />
+
       <header className="sticky top-0 z-50 border-b border-slate-200/70 dark:border-slate-800/80 bg-white/85 dark:bg-slate-950/85 backdrop-blur-xl transition-colors duration-300">
         <nav
           aria-label="Primary navigation"
@@ -305,7 +266,8 @@ export default function Landing() {
 
         <StatsSection />
 
-        <HowItWorksSection />
+        {/* The ONE signature scroll-driven moment */}
+        <ScrollRiskStory />
 
         {/* Model Transparency & Privacy */}
         <section
@@ -444,9 +406,9 @@ export default function Landing() {
 
             <div className="space-y-4">
               {faqs.map((faq) => (
-                <StaticFaqItem key={faq.q} question={faq.q}>
+                <FaqItem key={faq.q} question={faq.q}>
                   {faq.a}
-                </StaticFaqItem>
+                </FaqItem>
               ))}
             </div>
           </div>

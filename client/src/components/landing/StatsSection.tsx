@@ -1,28 +1,29 @@
 import React from "react";
 import { Database, Gauge, Layers, SlidersHorizontal } from "lucide-react";
+import { CountUp } from "@/components/landing/ScrollEffects";
 
 const stats = [
   {
     icon: Database,
-    value: "1,000",
+    renderValue: () => <CountUp to={1000} />,
     label: "Bundled sample records",
     sublabel: "Rows in diabetes_dataset.csv",
   },
   {
     icon: Gauge,
-    value: "0–100",
+    renderValue: () => <CountUp to={100} prefix="0–" />,
     label: "Risk score scale",
     sublabel: "Logistic regression output",
   },
   {
     icon: SlidersHorizontal,
-    value: "8",
+    renderValue: () => <span>8</span>,
     label: "Required clinical inputs",
     sublabel: "+ 2 optional lab markers",
   },
   {
     icon: Layers,
-    value: "3",
+    renderValue: () => <span>3</span>,
     label: "Risk tiers",
     sublabel: "Low, Moderate, and High",
   },
@@ -52,8 +53,8 @@ export default function StatsSection() {
                 <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-blue-50 dark:bg-blue-950/50 text-[#2563EB] dark:text-blue-400">
                   <Icon className="h-6 w-6" aria-hidden="true" />
                 </div>
-                <p className="text-3xl font-black tabular-nums text-[#1E293B] dark:text-slate-100">
-                  {stat.value}
+                <p className="text-3xl font-black text-[#1E293B] dark:text-slate-100">
+                  {stat.renderValue()}
                 </p>
                 <p className="mt-1 font-bold text-slate-700 dark:text-slate-200">
                   {stat.label}

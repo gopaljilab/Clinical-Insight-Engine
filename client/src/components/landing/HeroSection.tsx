@@ -1,12 +1,6 @@
 import React from "react";
 import { ArrowDown, ArrowRight, BarChart3 } from "lucide-react";
-
-function formatRiskScore(value: number | null | undefined): string {
-  if (value === null || value === undefined || !Number.isFinite(value)) {
-    return "N/A";
-  }
-  return String(Math.round(value));
-}
+import { formatRiskScore } from "@/components/landing/ScrollEffects";
 
 const SAMPLE_SCORE = 42;
 

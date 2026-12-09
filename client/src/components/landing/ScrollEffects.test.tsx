@@ -1,0 +1,116 @@
+import React from "react";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  CountUp,
+  FaqItem,
+  ScrollProgress,
+  ScrollRiskStory,
+  formatRiskScore,
+} from "./ScrollEffects";
+
+let mockReduceMotion = false;
+
+vi.mock("framer-motion", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("framer-motion")>();
+  return {
+    ...actual,
+    useReducedMotion: () => mockReduceMotion,
+  };
+});
+
+function setupMatchMedia(desktop = true) {
+  Object.defineProperty(window, "matchMedia", {
+    writable: true,
+    value: vi.fn().mockImplementation((query: string) => ({
+      matches: query.includes("1024px") ? desktop : false,
+      media: query,
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    })),
+  });
+}
+
+describe("formatRiskScore", () => {
+  it("returns N/A for missing or NaN scores rather than 0%", () => {
+    expect(formatRiskScore(undefined)).toBe("N/A");
+    expect(formatRiskScore(null)).toBe("N/A");
+    expect(formatRiskScore(Number.NaN)).toBe("N/A");
+    expect(formatRiskScore(Number.POSITIVE_INFINITY)).toBe("N/A");
+  });
+
+  it("rounds valid numeric scores cleanly", () => {
+    expect(formatRiskScore(42)).toBe("42");
+    expect(formatRiskScore(41.6)).toBe("42");
+  });
+});
+
+describe("ScrollEffects", () => {
+  beforeEach(() => {
+    mockReduceMotion = false;
+    setupMatchMedia(true);
+    globalThis.IntersectionObserver = class IntersectionObserver {
+      observe = vi.fn();
+      unobserve = vi.fn();
+      disconnect = vi.fn();
+      takeRecords = vi.fn(() => []);
+      root = null;
+      rootMargin = "";
+      thresholds = [];
+    } as unknown as typeof globalThis.IntersectionObserver;
+  });
+
+  it("renders static final state immediately when prefers-reduced-motion is active", () => {
+    mockReduceMotion = true;
+    const { container } = render(
+      <>
+        <ScrollProgress />
+        <CountUp to={1000} />
+        <ScrollRiskStory />
+      </>
+    );
+
+    expect(screen.getByText("1,000")).toBeInTheDocument();
+    expect(screen.getByText("HbA1c")).toBeInTheDocument();
+    expect(screen.getByText("BMI")).toBeInTheDocument();
+    expect(screen.getByText("Blood glucose")).toBeInTheDocument();
+    expect(screen.getByText("42")).toBeInTheDocument();
+    expect(screen.getByText("Moderate")).toBeInTheDocument();
+
+    const section = container.querySelector("section#workflow");
+    expect(section).not.toHaveClass("lg:h-[300vh]");
+    expect(container.querySelector(".fixed")).toBeNull();
+  });
+
+  it("shows N/A when CountUp receives NaN", () => {
+    render(<CountUp to={Number.NaN} />);
+    expect(screen.getByText("N/A")).toBeInTheDocument();
+  });
+
+  it("unpins ScrollRiskStory below desktop breakpoint", () => {
+    setupMatchMedia(false);
+    const { container } = render(<ScrollRiskStory />);
+    const section = container.querySelector("section#workflow");
+    expect(section).not.toHaveClass("lg:h-[300vh]");
+    expect(screen.getByText("42")).toBeInTheDocument();
+    expect(screen.getByText("Moderate")).toBeInTheDocument();
+  });
+
+  it("toggles FaqItem disclosure with aria-expanded", () => {
+    render(<FaqItem question="How is data handled?">Optional PHI redaction.</FaqItem>);
+    const btn = screen.getByRole("button", { name: "How is data handled?" });
+    expect(btn).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByText("Optional PHI redaction.")).not.toBeInTheDocument();
+
+    fireEvent.click(btn);
+    expect(btn).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByText("Optional PHI redaction.")).toBeInTheDocument();
+
+    fireEvent.click(btn);
+    expect(btn).toHaveAttribute("aria-expanded", "false");
+  });
+});
