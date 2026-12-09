@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 import { useLocation } from "wouter";
 import {
   AlertTriangle,
@@ -9,6 +9,7 @@ import {
   Github,
   HeartPulse,
   Linkedin,
+  Menu,
   MessageSquare,
   ShieldCheck,
   X,
@@ -20,8 +21,11 @@ import StatsSection from "@/components/landing/StatsSection";
 import CTASection from "@/components/landing/CTASection";
 import {
   FaqItem,
+  Reveal,
   ScrollProgress,
   ScrollRiskStory,
+  StaggerGroup,
+  StaggerItem,
 } from "@/components/landing/ScrollEffects";
 
 const navLinks = [
@@ -112,15 +116,16 @@ function BrandMark() {
 
 export default function Landing() {
   const [, setLocation] = useLocation();
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-50 via-blue-50/50 to-white text-slate-600 dark:from-slate-950 dark:via-slate-900 dark:to-slate-950 dark:text-slate-300 transition-colors duration-300">
+    <div className="min-h-screen bg-gradient-to-br from-[#F8FAFC] via-blue-50/40 to-white text-slate-600 dark:from-slate-950 dark:via-slate-900 dark:to-slate-950 dark:text-slate-300 transition-colors duration-200">
       <ScrollProgress />
 
-      <header className="sticky top-0 z-50 border-b border-slate-200/70 dark:border-slate-800/80 bg-white/85 dark:bg-slate-950/85 backdrop-blur-xl transition-colors duration-300">
+      <header className="sticky top-0 z-50 border-b border-slate-200/80 dark:border-slate-800/80 bg-white/90 dark:bg-slate-950/90 backdrop-blur-xl transition-colors duration-200">
         <nav
           aria-label="Primary navigation"
-          className="mx-auto flex max-w-7xl items-center justify-between px-5 py-4 sm:px-6 lg:px-8"
+          className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3.5 sm:px-6 lg:px-8"
         >
           <a
             href="#"
@@ -130,38 +135,93 @@ export default function Landing() {
             <BrandMark />
           </a>
 
-          <div className="hidden items-center gap-8 md:flex">
+          <div className="hidden items-center gap-6 lg:flex xl:gap-7">
             {navLinks.map((link) => (
               <a
                 key={link.href}
                 href={link.href}
-                className="rounded-lg px-2 py-1 text-sm font-bold text-slate-600 dark:text-slate-300 transition-colors hover:text-[#2563EB] dark:hover:text-blue-400 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-300"
+                className="whitespace-nowrap rounded-lg px-2 py-1 text-sm font-semibold text-slate-600 dark:text-slate-300 transition-colors hover:text-[#2563EB] dark:hover:text-blue-400 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-300"
               >
                 {link.label}
               </a>
             ))}
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0">
             <ThemeToggle />
 
             <button
               type="button"
               onClick={() => setLocation("/login")}
-              className="hidden rounded-2xl px-4 py-3 text-sm font-black text-slate-700 dark:text-slate-300 transition-colors hover:bg-slate-100 dark:hover:bg-slate-900 hover:text-[#2563EB] dark:hover:text-blue-400 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-300 sm:inline-flex"
+              className="hidden rounded-xl px-4 py-2.5 text-sm font-semibold text-[#0F172A] dark:text-slate-200 transition-colors hover:bg-slate-100 dark:hover:bg-slate-900 hover:text-[#2563EB] dark:hover:text-blue-400 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-300 lg:inline-flex"
             >
               Login
             </button>
             <button
               type="button"
               onClick={() => setLocation("/login")}
-              className="inline-flex shrink-0 whitespace-nowrap items-center justify-center gap-1.5 sm:gap-2 rounded-2xl bg-[#2563EB] px-3.5 py-2.5 sm:px-5 sm:py-3 text-xs sm:text-sm font-black text-white shadow-md shadow-blue-600/20 transition-colors hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-300"
+              className="hidden sm:inline-flex shrink-0 whitespace-nowrap items-center justify-center gap-2 rounded-xl bg-[#2563EB] px-4 py-2.5 text-sm font-bold text-white shadow-xs transition-colors hover:bg-[#1D4ED8] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-300"
             >
               Get Started
               <ArrowRight className="h-4 w-4" aria-hidden="true" />
             </button>
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen((open) => !open)}
+              aria-expanded={mobileMenuOpen}
+              aria-controls="landing-mobile-nav"
+              aria-label={mobileMenuOpen ? "Close navigation menu" : "Open navigation menu"}
+              className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-900 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-300 lg:hidden"
+            >
+              {mobileMenuOpen ? (
+                <X className="h-5 w-5" aria-hidden="true" />
+              ) : (
+                <Menu className="h-5 w-5" aria-hidden="true" />
+              )}
+            </button>
           </div>
         </nav>
+
+        {mobileMenuOpen && (
+          <div
+            id="landing-mobile-nav"
+            className="border-t border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-950 px-4 py-3 space-y-1 lg:hidden"
+          >
+            {navLinks.map((link) => (
+              <a
+                key={link.href}
+                href={link.href}
+                onClick={() => setMobileMenuOpen(false)}
+                className="flex min-h-10 items-center rounded-lg px-3 py-2 text-sm font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-900 hover:text-[#2563EB] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+              >
+                {link.label}
+              </a>
+            ))}
+            <div className="pt-2 mt-2 border-t border-slate-100 dark:border-slate-800 flex flex-col gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  setLocation("/login");
+                }}
+                className="flex w-full min-h-10 items-center justify-center rounded-lg border border-slate-200 dark:border-slate-700 px-3 py-2 text-sm font-semibold text-[#0F172A] dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-900"
+              >
+                Login
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  setLocation("/login");
+                }}
+                className="flex sm:hidden w-full min-h-10 items-center justify-center gap-2 rounded-lg bg-[#2563EB] px-3 py-2 text-sm font-bold text-white hover:bg-[#1D4ED8]"
+              >
+                Get Started
+                <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+        )}
       </header>
 
       <main>
@@ -170,82 +230,86 @@ export default function Landing() {
         {/* Problem / Solution Narrative */}
         <section className="px-5 py-20 sm:px-6 lg:px-8 border-b border-slate-100 dark:border-slate-800">
           <div className="mx-auto max-w-7xl">
-            <div className="mx-auto max-w-3xl text-center">
-              <p className="text-sm font-black uppercase tracking-[0.18em] text-[#2563EB]">
+            <Reveal className="mx-auto max-w-3xl text-center">
+              <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#2563EB]">
                 Design Motivation
               </p>
-              <h2 className="mt-4 text-3xl font-black tracking-tight text-[#1E293B] dark:text-slate-100 sm:text-4xl">
+              <h2 className="mt-3 text-3xl font-bold tracking-tight text-[#0F172A] dark:text-slate-100 sm:text-4xl">
                 Why interpretable risk exploration matters
               </h2>
-            </div>
+            </Reveal>
 
-            <div className="mt-14 grid gap-8 md:grid-cols-2">
-              <div className="rounded-2xl bg-white dark:bg-slate-900/60 border border-red-200 dark:border-red-900/40 p-8 shadow-sm">
-                <div className="mb-6 flex h-12 w-12 items-center justify-center rounded-2xl bg-red-50 dark:bg-red-950/40 text-red-600 dark:text-red-400">
-                  <AlertTriangle className="h-6 w-6" aria-hidden="true" />
+            <StaggerGroup className="mt-12 grid gap-6 md:grid-cols-2">
+              <StaggerItem className="h-full">
+                <div className="h-full rounded-2xl bg-white dark:bg-slate-900/60 border border-red-200/80 dark:border-red-900/40 p-7 shadow-xs">
+                  <div className="mb-5 flex h-11 w-11 items-center justify-center rounded-xl bg-red-50 dark:bg-red-950/40 text-[#DC2626] dark:text-red-400">
+                    <AlertTriangle className="h-5 w-5" aria-hidden="true" />
+                  </div>
+                  <h3 className="text-lg font-bold text-[#0F172A] dark:text-slate-100">
+                    Common Gaps in Risk Tools
+                  </h3>
+                  <ul className="mt-5 space-y-3.5">
+                    {[
+                      "Opaque risk models often surface a percentage without showing which biomarkers contributed",
+                      "Patient demographics, vitals, and lab notes are frequently split across forms, CSVs, and FHIR bundles",
+                      "Single-view outputs rarely separate quantitative details for clinicians from plain-language context for patients",
+                    ].map((item) => (
+                      <li key={item} className="flex gap-3">
+                        <span className="mt-1 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-red-100 dark:bg-red-900/40 text-[#DC2626] dark:text-red-400">
+                          <X className="h-3 w-3" aria-hidden="true" />
+                        </span>
+                        <span className="text-sm leading-6 text-[#64748B] dark:text-slate-300">
+                          {item}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
                 </div>
-                <h3 className="text-xl font-black text-[#1E293B] dark:text-slate-100">
-                  Common Gaps in Risk Tools
-                </h3>
-                <ul className="mt-6 space-y-4">
-                  {[
-                    "Opaque risk models often surface a percentage without showing which biomarkers contributed",
-                    "Patient demographics, vitals, and lab notes are frequently split across forms, CSVs, and FHIR bundles",
-                    "Single-view outputs rarely separate quantitative details for clinicians from plain-language context for patients",
-                  ].map((item) => (
-                    <li key={item} className="flex gap-3">
-                      <span className="mt-1 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-red-100 dark:bg-red-900/40 text-red-600 dark:text-red-400">
-                        <X className="h-3 w-3" aria-hidden="true" />
-                      </span>
-                      <span className="text-sm leading-6 text-slate-600 dark:text-slate-300">
-                        {item}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
+              </StaggerItem>
 
-              <div className="rounded-2xl bg-white dark:bg-slate-900/60 border border-emerald-200 dark:border-emerald-900/40 p-8 shadow-sm">
-                <div className="mb-6 flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400">
-                  <CheckCircle2 className="h-6 w-6" aria-hidden="true" />
+              <StaggerItem className="h-full">
+                <div className="h-full rounded-2xl bg-white dark:bg-slate-900/60 border border-emerald-200/80 dark:border-emerald-900/40 p-7 shadow-xs">
+                  <div className="mb-5 flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-[#16A34A] dark:text-emerald-400">
+                    <CheckCircle2 className="h-5 w-5" aria-hidden="true" />
+                  </div>
+                  <h3 className="text-lg font-bold text-[#0F172A] dark:text-slate-100">
+                    How Clinical Insight Approaches It
+                  </h3>
+                  <ul className="mt-5 space-y-3.5">
+                    {[
+                      "Linear logistic regression weights quantify each input's impact alongside a 0–100 score",
+                      "Unified assessment form, bulk CSV importer, and FHIR R4 parser consolidate routine markers",
+                      "Dual-View results toggle between factor-level metrics and plain-language risk tiers",
+                    ].map((item) => (
+                      <li key={item} className="flex gap-3">
+                        <span className="mt-1 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald-100 dark:bg-emerald-900/40 text-[#16A34A] dark:text-emerald-400">
+                          <Check className="h-3 w-3" aria-hidden="true" />
+                        </span>
+                        <span className="text-sm leading-6 text-[#64748B] dark:text-slate-300">
+                          {item}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
                 </div>
-                <h3 className="text-xl font-black text-[#1E293B] dark:text-slate-100">
-                  How Clinical Insight Approaches It
-                </h3>
-                <ul className="mt-6 space-y-4">
-                  {[
-                    "Linear logistic regression weights quantify each input's impact alongside a 0–100 score",
-                    "Unified assessment form, bulk CSV importer, and FHIR R4 parser consolidate routine markers",
-                    "Dual-View results toggle between factor-level metrics and plain-language risk tiers",
-                  ].map((item) => (
-                    <li key={item} className="flex gap-3">
-                      <span className="mt-1 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald-100 dark:bg-emerald-900/40 text-emerald-600 dark:text-emerald-400">
-                        <Check className="h-3 w-3" aria-hidden="true" />
-                      </span>
-                      <span className="text-sm leading-6 text-slate-600 dark:text-slate-300">
-                        {item}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            </div>
+              </StaggerItem>
+            </StaggerGroup>
           </div>
         </section>
 
         {/* Technical Capabilities Bar */}
         <section
           id="safeguards"
-          className="bg-slate-100/80 dark:bg-slate-900/30 px-5 py-8 sm:px-6 lg:px-8"
+          className="scroll-mt-20 bg-slate-100/80 dark:bg-slate-900/30 px-5 py-8 sm:px-6 lg:px-8"
         >
-          <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-5 rounded-2xl bg-white/85 dark:bg-slate-900/85 px-5 py-5 shadow-sm ring-1 ring-slate-200/70 dark:ring-slate-800 backdrop-blur lg:flex-row">
-            <div className="flex flex-wrap items-center justify-center gap-3">
+          <Reveal className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-5 rounded-2xl bg-white/95 dark:bg-slate-900/90 px-5 py-5 shadow-xs border border-slate-200/80 dark:border-slate-800 backdrop-blur lg:flex-row">
+            <div className="flex flex-wrap items-center justify-center gap-2.5">
               {capabilityBadges.map((badge) => {
                 const Icon = badge.icon;
                 return (
                   <div
                     key={badge.label}
-                    className="flex items-center gap-2 rounded-full bg-slate-50 dark:bg-slate-950 border border-slate-200/70 dark:border-slate-800 px-4 py-2 text-sm font-bold text-[#1E293B] dark:text-slate-200"
+                    className="flex items-center gap-2 rounded-full bg-slate-50 dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800 px-3.5 py-1.5 text-xs sm:text-sm font-semibold text-[#0F172A] dark:text-slate-200"
                   >
                     <Icon
                       className="h-4 w-4 text-[#2563EB]"
@@ -256,10 +320,10 @@ export default function Landing() {
                 );
               })}
             </div>
-            <p className="text-center text-sm font-semibold text-slate-600 dark:text-slate-300 lg:text-right">
+            <p className="text-center text-xs sm:text-sm font-semibold text-[#64748B] dark:text-slate-300 lg:text-right">
               Research prototype for education. Not a medical device.
             </p>
-          </div>
+          </Reveal>
         </section>
 
         <FeaturesSection />
@@ -272,11 +336,12 @@ export default function Landing() {
         {/* Model Transparency & Privacy */}
         <section
           id="architecture"
-          className="px-5 py-20 sm:px-6 lg:px-8 border-b border-slate-100 dark:border-slate-800"
+          className="scroll-mt-20 px-5 py-20 sm:px-6 lg:px-8 border-b border-slate-100 dark:border-slate-800"
         >
           <div className="mx-auto max-w-7xl">
             <div className="grid gap-12 lg:grid-cols-2 items-center">
-              <div className="rounded-2xl border border-slate-800 bg-slate-900 p-6 text-white shadow-xl">
+              <Reveal>
+                <div className="rounded-2xl border border-slate-800 bg-slate-900 p-6 text-white shadow-lg">
                 <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-4 mb-5">
                   <div>
                     <h3 className="text-base font-black text-white">
@@ -331,16 +396,17 @@ export default function Landing() {
                   regulatory clearance is claimed.
                 </p>
               </div>
+              </Reveal>
 
-              <div>
-                <p className="text-sm font-black uppercase tracking-[0.18em] text-[#2563EB]">
+              <Reveal delay={0.08}>
+                <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#2563EB]">
                   Model &amp; Privacy
                 </p>
-                <h2 className="mt-4 text-3xl font-black tracking-tight text-[#1E293B] dark:text-slate-100 sm:text-4xl">
+                <h2 className="mt-3 text-3xl font-bold tracking-tight text-[#0F172A] dark:text-slate-100 sm:text-4xl">
                   Inspectable logic, clear boundaries
                 </h2>
 
-                <p className="mt-6 text-base leading-7 text-slate-600 dark:text-slate-300">
+                <p className="mt-5 text-base leading-7 text-[#64748B] dark:text-slate-300">
                   Every prediction exposes how each encoded input pushed the
                   logistic regression score upward or downward, avoiding
                   black-box percentages.
@@ -370,17 +436,17 @@ export default function Landing() {
                         <Check className="h-3 w-3" aria-hidden="true" />
                       </div>
                       <div>
-                        <h3 className="text-sm font-black text-[#1E293B] dark:text-slate-100">
+                        <h3 className="text-sm font-bold text-[#0F172A] dark:text-slate-100">
                           {bullet.title}
                         </h3>
-                        <p className="text-sm text-slate-600 dark:text-slate-400 mt-0.5">
+                        <p className="text-sm text-[#64748B] dark:text-slate-400 mt-0.5">
                           {bullet.desc}
                         </p>
                       </div>
                     </div>
                   ))}
                 </div>
-              </div>
+              </Reveal>
             </div>
           </div>
         </section>
@@ -388,37 +454,37 @@ export default function Landing() {
         {/* FAQ */}
         <section
           id="faq"
-          className="px-5 py-20 sm:px-6 lg:px-8 border-b border-slate-100 dark:border-slate-800 bg-slate-50/40 dark:bg-slate-900/20"
+          className="scroll-mt-20 px-5 py-20 sm:px-6 lg:px-8 border-b border-slate-100 dark:border-slate-800 bg-slate-50/40 dark:bg-slate-900/20"
         >
           <div className="mx-auto max-w-4xl">
-            <div className="text-center mb-12">
-              <p className="text-sm font-black uppercase tracking-[0.18em] text-[#2563EB]">
+            <Reveal className="text-center mb-12">
+              <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#2563EB]">
                 FAQ
               </p>
-              <h2 className="mt-4 text-3xl font-black tracking-tight text-[#1E293B] dark:text-slate-100 sm:text-4xl">
+              <h2 className="mt-3 text-3xl font-bold tracking-tight text-[#0F172A] dark:text-slate-100 sm:text-4xl">
                 Frequently Asked Questions
               </h2>
-              <p className="mt-4 text-base text-slate-600 dark:text-slate-300">
+              <p className="mt-3 text-base text-[#64748B] dark:text-slate-300">
                 Answers verified directly against the repository documentation
                 and implementation.
               </p>
-            </div>
+            </Reveal>
 
-            <div className="space-y-4">
+            <Reveal delay={0.08} className="space-y-4">
               {faqs.map((faq) => (
                 <FaqItem key={faq.q} question={faq.q}>
                   {faq.a}
                 </FaqItem>
               ))}
-            </div>
+            </Reveal>
           </div>
         </section>
 
         <CTASection />
       </main>
 
-      <footer className="border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 px-5 py-10 sm:px-6 lg:px-8 transition-colors duration-300">
-        <div className="mx-auto flex max-w-7xl flex-col gap-8 md:flex-row md:items-center md:justify-between">
+      <footer className="border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 px-5 py-10 sm:px-6 lg:px-8 transition-colors duration-200">
+        <Reveal className="mx-auto flex max-w-7xl flex-col gap-8 md:flex-row md:items-center md:justify-between">
           <div>
             <BrandMark />
             <p className="mt-4 max-w-md text-sm leading-6 text-slate-600 dark:text-slate-400">
@@ -463,7 +529,7 @@ export default function Landing() {
               })}
             </div>
           </div>
-        </div>
+        </Reveal>
       </footer>
     </div>
   );

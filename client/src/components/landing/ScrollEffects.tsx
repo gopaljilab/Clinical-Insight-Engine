@@ -68,8 +68,106 @@ export function ScrollProgress() {
     <motion.div
       aria-hidden="true"
       style={{ scaleX }}
-      className="pointer-events-none fixed inset-x-0 top-0 z-[60] h-0.5 origin-left bg-[#2563EB]"
+      className="pointer-events-none fixed inset-x-0 top-0 z-[60] h-[3px] origin-left bg-[#2563EB]"
     />
+  );
+}
+
+/** Scroll-triggered fade-up reveal wrapper respecting prefers-reduced-motion. */
+export function Reveal({
+  children,
+  className = "",
+  delay = 0,
+  y = 20,
+}: {
+  children: ReactNode;
+  className?: string;
+  delay?: number;
+  y?: number;
+}) {
+  const reduce = Boolean(useReducedMotion());
+
+  if (reduce) {
+    return <div className={className}>{children}</div>;
+  }
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, y }}
+      whileInView={{ opacity: 1, y: 0 }}
+      viewport={{ once: true, amount: 0.05 }}
+      transition={{ duration: 0.55, delay, ease: [0.22, 1, 0.36, 1] }}
+      className={className}
+    >
+      {children}
+    </motion.div>
+  );
+}
+
+/** Coordinates staggered reveal animations across sibling cards once in view. */
+export function StaggerGroup({
+  children,
+  className = "",
+  staggerDelay = 0.08,
+}: {
+  children: ReactNode;
+  className?: string;
+  staggerDelay?: number;
+}) {
+  const reduce = Boolean(useReducedMotion());
+
+  if (reduce) {
+    return <div className={className}>{children}</div>;
+  }
+
+  return (
+    <motion.div
+      initial="hidden"
+      whileInView="visible"
+      viewport={{ once: true, amount: 0.05 }}
+      variants={{
+        hidden: {},
+        visible: {
+          transition: {
+            staggerChildren: staggerDelay,
+          },
+        },
+      }}
+      className={className}
+    >
+      {children}
+    </motion.div>
+  );
+}
+
+/** Direct child card/item inside a StaggerGroup. */
+export function StaggerItem({
+  children,
+  className = "",
+}: {
+  children: ReactNode;
+  className?: string;
+}) {
+  const reduce = Boolean(useReducedMotion());
+
+  if (reduce) {
+    return <div className={className}>{children}</div>;
+  }
+
+  return (
+    <motion.div
+      variants={{
+        hidden: { opacity: 0, y: 20 },
+        visible: {
+          opacity: 1,
+          y: 0,
+          transition: { duration: 0.5, ease: [0.22, 1, 0.36, 1] },
+        },
+      }}
+      className={className}
+    >
+      {children}
+    </motion.div>
   );
 }
 
@@ -88,7 +186,7 @@ export function CountUp({
   className?: string;
 }) {
   const ref = useRef<HTMLSpanElement>(null);
-  const inView = useInView(ref, { once: true, margin: "0px 0px -15% 0px" });
+  const inView = useInView(ref, { once: true });
   const reduce = useReducedMotion();
   const [value, setValue] = useState(reduce ? to : 0);
 
@@ -171,9 +269,19 @@ function ConsoleRow({
   const opacity = useTransform(p, (v) => clampLerp(v, at, at + 0.08, 0, 1));
   const x = useTransform(p, (v) => clampLerp(v, at, at + 0.08, 16, 0));
 
+  if (still) {
+    return (
+      <div className="flex items-center justify-between border-b border-white/10 py-3 text-sm">
+        <span className="text-slate-300">{label}</span>
+        <span className="font-semibold tabular-nums text-white">{value}</span>
+      </div>
+    );
+  }
+
   return (
     <motion.div
-      style={still ? undefined : { opacity, x }}
+      key="motion-row"
+      style={{ opacity, x }}
       className="flex items-center justify-between border-b border-white/10 py-3 text-sm"
     >
       <span className="text-slate-300">{label}</span>
@@ -217,7 +325,7 @@ export function ScrollRiskStory() {
       id="workflow"
       ref={ref}
       aria-labelledby="risk-story-heading"
-      className={`relative border-b border-slate-100 dark:border-slate-800 ${
+      className={`scroll-mt-20 relative border-b border-slate-100 dark:border-slate-800 ${
         still ? "py-20" : "lg:h-[300vh]"
       }`}
     >
@@ -230,12 +338,19 @@ export function ScrollRiskStory() {
       >
         <div className="mx-auto grid w-full max-w-6xl items-center gap-10 px-5 py-12 sm:px-6 lg:grid-cols-2 lg:px-8">
           <div>
-            <p className="text-sm font-black uppercase tracking-[0.18em] text-[#2563EB]">
-              How It Works
-            </p>
+            <div className="flex items-center gap-3">
+              <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#2563EB]">
+                How It Works
+              </p>
+              {!still && (
+                <span className="rounded-full bg-blue-50 dark:bg-blue-950/60 border border-blue-200/70 dark:border-blue-800/60 px-2.5 py-0.5 text-[11px] font-semibold text-[#1D4ED8] dark:text-blue-300 tabular-nums">
+                  Step {step + 1} / {STEPS.length}
+                </span>
+              )}
+            </div>
             <h2
               id="risk-story-heading"
-              className="mt-3 text-3xl font-black tracking-tight text-[#1E293B] dark:text-slate-100 sm:text-4xl"
+              className="mt-3 text-3xl font-bold tracking-tight text-[#0F172A] dark:text-slate-100 sm:text-4xl"
             >
               From routine markers to an explainable score
             </h2>
@@ -255,11 +370,11 @@ export function ScrollRiskStory() {
                     <h3
                       className={`text-base font-bold transition-colors ${
                         active
-                          ? "text-[#1E293B] dark:text-slate-100"
+                          ? "text-[#0F172A] dark:text-slate-100"
                           : "text-slate-600 dark:text-slate-400"
                       }`}
                     >
-                      {s.title}
+                      {i + 1}. {s.title}
                     </h3>
                     <p
                       className={`mt-1 text-sm leading-6 transition-colors ${
@@ -276,7 +391,7 @@ export function ScrollRiskStory() {
             </ol>
           </div>
 
-          <div className="rounded-2xl border border-slate-800 bg-slate-900 p-6 text-white shadow-xl">
+          <div className="rounded-2xl border border-slate-800 bg-slate-900 p-6 text-white shadow-lg">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-3">
               <p className="text-xs font-semibold uppercase tracking-[0.14em] text-blue-300">
                 Sample Risk Console
@@ -306,29 +421,40 @@ export function ScrollRiskStory() {
                 )}
                 <span className="ml-1 text-lg text-slate-400">/100</span>
               </p>
-              <motion.span
-                style={still ? undefined : { opacity: badgeOpacity }}
-                className="rounded-full bg-amber-100 px-3 py-1 text-xs font-semibold text-amber-900"
-              >
-                Moderate
-              </motion.span>
+              {still ? (
+                <span className="rounded-full bg-amber-100 dark:bg-amber-900/50 px-3 py-1 text-xs font-semibold text-amber-900 dark:text-amber-300">
+                  Moderate
+                </span>
+              ) : (
+                <motion.span
+                  key="motion-badge"
+                  style={{ opacity: badgeOpacity }}
+                  className="rounded-full bg-amber-100 dark:bg-amber-900/50 px-3 py-1 text-xs font-semibold text-amber-900 dark:text-amber-300"
+                >
+                  Moderate
+                </motion.span>
+              )}
             </div>
 
             <div className="mt-4 h-2 overflow-hidden rounded-full bg-white/10">
-              <motion.div
-                style={
-                  still
-                    ? {
-                        transform: `scaleX(${
-                          Number.isFinite(EXAMPLE_TARGET_SCORE)
-                            ? EXAMPLE_TARGET_SCORE / 100
-                            : 0
-                        })`,
-                      }
-                    : { scaleX: barScaleX }
-                }
-                className="h-full w-full origin-left rounded-full bg-[#2563EB]"
-              />
+              {still ? (
+                <div
+                  style={{
+                    width: `${
+                      Number.isFinite(EXAMPLE_TARGET_SCORE)
+                        ? EXAMPLE_TARGET_SCORE
+                        : 0
+                    }%`,
+                  }}
+                  className="h-full rounded-full bg-[#2563EB]"
+                />
+              ) : (
+                <motion.div
+                  key="motion-bar"
+                  style={{ scaleX: barScaleX }}
+                  className="h-full w-full origin-left rounded-full bg-[#2563EB]"
+                />
+              )}
             </div>
           </div>
         </div>

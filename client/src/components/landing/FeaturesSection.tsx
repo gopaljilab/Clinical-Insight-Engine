@@ -1,5 +1,6 @@
 import React from "react";
 import { Activity, FileCode2, LineChart } from "lucide-react";
+import { Reveal, StaggerGroup, StaggerItem } from "@/components/landing/ScrollEffects";
 
 const featureCards = [
   {
@@ -26,43 +27,42 @@ export default function FeaturesSection() {
   return (
     <section
       id="features"
-      className="px-5 py-20 sm:px-6 lg:px-8 border-b border-slate-100 dark:border-slate-800"
+      className="scroll-mt-20 px-5 py-20 sm:px-6 lg:px-8 border-b border-slate-100 dark:border-slate-800"
     >
       <div className="mx-auto max-w-7xl">
-        <div className="mx-auto max-w-3xl text-center">
-          <p className="text-sm font-black uppercase tracking-[0.18em] text-[#2563EB]">
+        <Reveal className="mx-auto max-w-3xl text-center">
+          <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#2563EB]">
             Implemented Capabilities
           </p>
-          <h2 className="mt-4 text-3xl font-black tracking-tight text-[#1E293B] dark:text-slate-100 sm:text-4xl">
+          <h2 className="mt-3 text-3xl font-bold tracking-tight text-[#0F172A] dark:text-slate-100 sm:text-4xl">
             Built for transparent metabolic risk exploration
           </h2>
-          <p className="mt-5 text-lg leading-8 text-slate-600 dark:text-slate-300">
+          <p className="mt-4 text-base sm:text-lg leading-7 text-[#64748B] dark:text-slate-300">
             Clinical Insight connects a React assessment workspace, Express API,
             and Python ML pipeline into one inspectable research flow.
           </p>
-        </div>
+        </Reveal>
 
-        <div className="mt-14 grid gap-6 md:grid-cols-3">
+        <StaggerGroup className="mt-12 grid gap-6 md:grid-cols-3">
           {featureCards.map((feature) => {
             const Icon = feature.icon;
             return (
-              <div
-                key={feature.title}
-                className="h-full rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900/60 p-8 shadow-sm"
-              >
-                <div className="mb-6 flex h-12 w-12 items-center justify-center rounded-2xl bg-blue-50 dark:bg-blue-950/50 text-[#2563EB] dark:text-blue-400">
-                  <Icon className="h-6 w-6" aria-hidden="true" />
+              <StaggerItem key={feature.title} className="h-full">
+                <div className="h-full flex flex-col rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/60 p-6 sm:p-7 shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:border-blue-300/80 dark:hover:border-blue-800 hover:shadow-md">
+                  <div className="mb-5 flex h-11 w-11 items-center justify-center rounded-xl bg-blue-50 dark:bg-blue-950/60 text-[#2563EB] dark:text-blue-400 border border-blue-100 dark:border-blue-900/50">
+                    <Icon className="h-5 w-5" aria-hidden="true" />
+                  </div>
+                  <h3 className="text-lg font-bold text-[#0F172A] dark:text-slate-100">
+                    {feature.title}
+                  </h3>
+                  <p className="mt-3 text-sm sm:text-base leading-6 text-[#64748B] dark:text-slate-300">
+                    {feature.description}
+                  </p>
                 </div>
-                <h3 className="text-xl font-black text-[#1E293B] dark:text-slate-100">
-                  {feature.title}
-                </h3>
-                <p className="mt-4 leading-7 text-slate-600 dark:text-slate-300">
-                  {feature.description}
-                </p>
-              </div>
+              </StaggerItem>
             );
           })}
-        </div>
+        </StaggerGroup>
       </div>
     </section>
   );

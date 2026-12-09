@@ -4,8 +4,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   CountUp,
   FaqItem,
+  Reveal,
   ScrollProgress,
   ScrollRiskStory,
+  StaggerGroup,
+  StaggerItem,
   formatRiskScore,
 } from "./ScrollEffects";
 
@@ -91,13 +94,16 @@ describe("ScrollEffects", () => {
     expect(screen.getByText("N/A")).toBeInTheDocument();
   });
 
-  it("unpins ScrollRiskStory below desktop breakpoint", () => {
+  it("unpins ScrollRiskStory below desktop breakpoint with static rows and visible Moderate badge", () => {
     setupMatchMedia(false);
     const { container } = render(<ScrollRiskStory />);
     const section = container.querySelector("section#workflow");
     expect(section).not.toHaveClass("lg:h-[300vh]");
+    expect(screen.getByText("HbA1c").parentElement).not.toHaveStyle({ opacity: "0" });
+    expect(screen.getByText("BMI").parentElement).not.toHaveStyle({ opacity: "0" });
+    expect(screen.getByText("Blood glucose").parentElement).not.toHaveStyle({ opacity: "0" });
     expect(screen.getByText("42")).toBeInTheDocument();
-    expect(screen.getByText("Moderate")).toBeInTheDocument();
+    expect(screen.getByText("Moderate")).not.toHaveStyle({ opacity: "0" });
   });
 
   it("toggles FaqItem disclosure with aria-expanded", () => {
@@ -112,5 +118,35 @@ describe("ScrollEffects", () => {
 
     fireEvent.click(btn);
     expect(btn).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("renders Reveal, StaggerGroup, and StaggerItem cleanly when prefers-reduced-motion is active", () => {
+    mockReduceMotion = true;
+    render(
+      <Reveal>
+        <div>Revealed Section</div>
+        <StaggerGroup>
+          <StaggerItem>Card One</StaggerItem>
+          <StaggerItem>Card Two</StaggerItem>
+        </StaggerGroup>
+      </Reveal>
+    );
+
+    expect(screen.getByText("Revealed Section")).toBeVisible();
+    expect(screen.getByText("Card One")).toBeVisible();
+    expect(screen.getByText("Card Two")).toBeVisible();
+  });
+
+  it("renders Reveal, StaggerGroup, and StaggerItem cleanly under default motion", () => {
+    mockReduceMotion = false;
+    render(
+      <Reveal delay={0.1}>
+        <StaggerGroup>
+          <StaggerItem>Animated Card</StaggerItem>
+        </StaggerGroup>
+      </Reveal>
+    );
+
+    expect(screen.getByText("Animated Card")).toBeInTheDocument();
   });
 });
