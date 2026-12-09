@@ -27,6 +27,7 @@ import {
   SkiperSeverityCard,
   AnimasterCounter,
   VengeanceRadialGlowButton,
+  type RiskSeverity,
 } from "@/components/premium";
 
 interface AssessmentResultProps {
@@ -128,13 +129,42 @@ export function AssessmentResult({ assessment, onClearResult }: AssessmentResult
     URL.revokeObjectURL(url);
   };
 
-  const getRiskColor = (category?: string | null) => {
-    if (!category) return "text-blue-600 bg-blue-50 border-blue-200";
+  const parseValidScore = (value: unknown): number | null => {
+    if (value === null || value === undefined) return null;
+    if (typeof value === "string" && value.trim() === "") return null;
+    const numeric = Number(value);
+    return Number.isFinite(numeric) ? numeric : null;
+  };
+
+  const getRiskColor = (category?: string | null, scoreValid = true) => {
+    if (!scoreValid || !category) return "text-muted-foreground bg-muted border-border";
     switch (category.toUpperCase()) {
       case "LOW": return "text-green-600 bg-green-50 border-green-200";
       case "MODERATE": return "text-amber-600 bg-amber-50 border-amber-200";
       case "HIGH": return "text-red-600 bg-red-50 border-red-200";
-      default: return "text-blue-600 bg-blue-50 border-blue-200";
+      default: return "text-muted-foreground bg-muted border-border";
+    }
+  };
+
+  const getGaugeTone = (category?: string | null, scoreValid = true) => {
+    if (!scoreValid || !category) {
+      return {
+        textClass: "text-muted-foreground",
+        fill: "hsl(var(--muted-foreground))",
+      };
+    }
+    switch (category.toUpperCase()) {
+      case "HIGH":
+        return { textClass: "text-red-500", fill: "#ef4444" };
+      case "MODERATE":
+        return { textClass: "text-amber-500", fill: "#f59e0b" };
+      case "LOW":
+        return { textClass: "text-green-500", fill: "#22c55e" };
+      default:
+        return {
+          textClass: "text-muted-foreground",
+          fill: "hsl(var(--muted-foreground))",
+        };
     }
   };
 
@@ -161,9 +191,10 @@ export function AssessmentResult({ assessment, onClearResult }: AssessmentResult
       // Extract interventions from clinicianAdvice or patientAdvice if it's the current one, else standard
       const interventions = (a as any).prediction?.clinicianAdvice ?? [];
       const hasIntervention = interventions.length > 0;
+      const itemScore = parseValidScore(a.riskScore);
       return {
         date: new Date(a.createdAt!).toLocaleDateString(),
-        riskScore: Number(a.riskScore).toFixed(1),
+        riskScore: itemScore !== null ? itemScore.toFixed(1) : "N/A",
         hba1cLevel: (a as any).hba1cLevel ?? 0,
         interventions,
         hasIntervention,
@@ -216,7 +247,17 @@ export function AssessmentResult({ assessment, onClearResult }: AssessmentResult
     });
   }, [whatIfFactors]);
 
-  const riskScore = Number(assessment.riskScore).toFixed(1);
+  const numericRiskScore = parseValidScore(assessment?.riskScore);
+  const hasValidRiskScore = numericRiskScore !== null;
+  const riskScore = hasValidRiskScore ? numericRiskScore.toFixed(1) : "N/A";
+  const normalizedCategory = assessment?.riskCategory?.toUpperCase();
+  const gaugeTone = getGaugeTone(normalizedCategory, hasValidRiskScore);
+  const cardSeverity: RiskSeverity | null =
+    !hasValidRiskScore
+      ? null
+      : normalizedCategory === "HIGH" || normalizedCategory === "MODERATE" || normalizedCategory === "LOW"
+      ? normalizedCategory
+      : null;
   const positiveFactors = factors.filter((f: any) => f.impact === "positive");
   const protectiveFactors = factors.filter((f: any) => f.impact !== "positive");
   const patientGuidance = assessment.prediction?.patientAdvice ?? [
@@ -390,7 +431,7 @@ export function AssessmentResult({ assessment, onClearResult }: AssessmentResult
                       cy={112}
                       innerRadius={72}
                       outerRadius={100}
-                      data={[{ value: Number(riskScore) }]}
+                      data={[{ value: hasValidRiskScore ? numericRiskScore : 0 }]}
                       startAngle={210}
                       endAngle={-30}
                     >
@@ -399,21 +440,17 @@ export function AssessmentResult({ assessment, onClearResult }: AssessmentResult
                         dataKey="value"
                         cornerRadius={8}
                         background={{ fill: 'hsl(var(--muted))' }}
-                        fill={
-                          (assessment?.riskCategory ?? '').toUpperCase() === 'HIGH' ? '#ef4444'
-                          : (assessment?.riskCategory ?? '').toUpperCase() === 'MODERATE' ? '#f59e0b'
-                          : '#22c55e'
-                        }
+                        fill={gaugeTone.fill}
                         angleAxisId={0}
                       />
                     </RadialBarChart>
                     <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
                       <span className="text-xs font-bold uppercase tracking-widest text-muted-foreground">{t("patientResult.riskLevel")}</span>
-                      <span className={cn("text-3xl sm:text-4xl font-black", (assessment?.riskCategory ?? '').toUpperCase() === 'HIGH' ? 'text-red-500' : (assessment?.riskCategory ?? '').toUpperCase() === 'MODERATE' ? 'text-amber-500' : 'text-green-500')}>
-                        {riskScore}%
+                      <span className={cn("text-3xl sm:text-4xl font-black", gaugeTone.textClass)}>
+                        {hasValidRiskScore ? `${riskScore}%` : "N/A"}
                       </span>
-                      <span className={cn("text-sm font-bold uppercase tracking-wide", (assessment?.riskCategory ?? '').toUpperCase() === 'HIGH' ? 'text-red-500' : (assessment?.riskCategory ?? '').toUpperCase() === 'MODERATE' ? 'text-amber-500' : 'text-green-500')}>
-                        {assessment?.riskCategory ?? 'Unknown'}
+                      <span className={cn("text-sm font-bold uppercase tracking-wide", gaugeTone.textClass)}>
+                        {hasValidRiskScore ? (assessment?.riskCategory ?? "Unknown") : "N/A"}
                       </span>
                     </div>
                   </div>
@@ -461,13 +498,7 @@ export function AssessmentResult({ assessment, onClearResult }: AssessmentResult
               <WhatIfRiskSimulator assessment={assessment} onComparisonFactors={setWhatIfFactors} />
 
               <SkiperSeverityCard
-                severity={
-                  assessment.riskCategory === "HIGH"
-                    ? "HIGH"
-                    : assessment.riskCategory === "MODERATE"
-                    ? "MODERATE"
-                    : "LOW"
-                }
+                severity={cardSeverity}
                 className="p-5"
               >
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
@@ -478,8 +509,8 @@ export function AssessmentResult({ assessment, onClearResult }: AssessmentResult
                       {t("patientResult.clinicianViewDesc")}
                     </p>
                   </div>
-                  <div className={cn("inline-flex w-fit rounded-full border px-3 py-1 text-sm font-bold", getRiskColor(assessment.riskCategory))}>
-                    {assessment.riskCategory} {t("patientResult.riskLabel")}
+                  <div className={cn("inline-flex w-fit rounded-full border px-3 py-1 text-sm font-bold", getRiskColor(assessment.riskCategory, hasValidRiskScore))}>
+                    {hasValidRiskScore ? `${assessment.riskCategory} ${t("patientResult.riskLabel")}` : "N/A"}
                   </div>
                 </div>
               </SkiperSeverityCard>
@@ -489,7 +520,11 @@ export function AssessmentResult({ assessment, onClearResult }: AssessmentResult
                 <div className="bg-card border border-border p-5 rounded-xl shadow-sm">
                   <p className="text-sm font-medium text-muted-foreground mb-1">{t("patientResult.predictedRisk")}</p>
                   <p className="text-3xl font-bold font-display flex items-baseline gap-1">
-                    <AnimasterCounter value={Number(assessment.riskScore) || 0} decimals={1} suffix="%" />
+                    {hasValidRiskScore ? (
+                      <AnimasterCounter value={numericRiskScore} decimals={1} suffix="%" />
+                    ) : (
+                      <span>N/A</span>
+                    )}
                   </p>
                   <p className="text-xs text-muted-foreground mt-2">
                     {assessment.predictionMethod === "rule_based" || assessment.fallbackUsed
@@ -501,8 +536,8 @@ export function AssessmentResult({ assessment, onClearResult }: AssessmentResult
                 </div>
                 <div className="bg-card border border-border p-5 rounded-xl shadow-sm">
                   <p className="text-sm font-medium text-muted-foreground mb-1">{t("assessment.riskCategory")}</p>
-                  <div className={cn("inline-flex px-3 py-1 rounded-full text-sm font-bold mt-1", getRiskColor(assessment.riskCategory))}>
-                    {assessment.riskCategory}
+                  <div className={cn("inline-flex px-3 py-1 rounded-full text-sm font-bold mt-1", getRiskColor(assessment.riskCategory, hasValidRiskScore))}>
+                    {hasValidRiskScore ? assessment.riskCategory : "N/A"}
                   </div>
                   <p className="text-xs text-muted-foreground mt-2">Model version: {assessment.modelVersion || "unknown"}</p>
                 </div>
@@ -637,7 +672,9 @@ export function AssessmentResult({ assessment, onClearResult }: AssessmentResult
                                   <p className="font-bold mb-2 text-primary">{label}</p>
                                   <p className="font-semibold flex justify-between gap-4">
                                     <span>Risk Score:</span>
-                                    <span className={getRiskColor(data.riskCategory)}>{data.riskScore}%</span>
+                                    <span className={getRiskColor(data.riskCategory, data.riskScore !== "N/A")}>
+                                      {data.riskScore !== "N/A" ? `${data.riskScore}%` : "N/A"}
+                                    </span>
                                   </p>
                                   <p className="font-semibold flex justify-between gap-4 mt-1">
                                     <span>HbA1c Level:</span>

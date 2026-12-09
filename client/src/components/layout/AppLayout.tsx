@@ -82,12 +82,18 @@ export function AppLayout({ children }: AppLayoutProps) {
   const handleSignOut = async () => {
     setIsSigningOut(true);
     try {
-      await ApiClient.post("/api/auth/logout").catch(() => {});
-      localStorage.removeItem("dev_mock_user");
+      await ApiClient.post("/api/auth/logout");
       queryClient.clear();
+      setLocation("/");
+    } catch (err) {
+      console.error("Failed to sign out on server:", err);
+      toast({
+        title: "Sign out failed",
+        description: "Couldn't end your session on the server. Please try again.",
+        variant: "destructive",
+      });
     } finally {
       setIsSigningOut(false);
-      setLocation("/");
     }
   };
 

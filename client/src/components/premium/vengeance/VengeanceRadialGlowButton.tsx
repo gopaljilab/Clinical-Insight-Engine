@@ -82,7 +82,7 @@ export function VengeanceRadialGlowButton({
       disabled={disabled}
       onClick={onClick}
       className={cn(
-        "relative group isolate overflow-hidden border font-sans cursor-pointer transition-all duration-200 inline-flex items-center justify-center gap-2 shadow-md",
+        "relative group isolate overflow-hidden border font-sans cursor-pointer transition-all duration-200 inline-flex items-center justify-center gap-2 shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
         variantStyles,
         sizeStyles,
         disabled && "opacity-50 cursor-not-allowed pointer-events-none",

@@ -7,10 +7,11 @@ import { useToast } from "@/hooks/use-toast";
 import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/utils";
 
-const formatPercent = (value: number) => `${value.toFixed(1)}%`;
+const formatPercent = (value: number) =>
+  Number.isFinite(value) ? `${value.toFixed(1)}%` : "N/A";
 
-const getRiskBadgeClasses = (category: string) => {
-  switch (category.toUpperCase()) {
+const getRiskBadgeClasses = (category?: string | null) => {
+  switch ((category ?? "").toUpperCase()) {
     case "LOW":
       return "text-green-700 bg-green-50 border-green-200";
     case "MODERATE":
@@ -63,9 +64,20 @@ export function WhatIfRiskSimulator({ assessment, onComparisonFactors }: WhatIfR
 
   const debounceRef = useRef<ReturnType<typeof setTimeout>>();
 
-  const currentRisk = Number(assessment.riskScore ?? 0);
+  const rawScoreInput: unknown = assessment.riskScore;
+  const rawCurrentRisk =
+    rawScoreInput === null ||
+    rawScoreInput === undefined ||
+    (typeof rawScoreInput === "string" && rawScoreInput.trim() === "")
+      ? Number.NaN
+      : Number(rawScoreInput);
+  const hasCurrentRisk = Number.isFinite(rawCurrentRisk);
+  const currentRisk = hasCurrentRisk ? rawCurrentRisk : Number.NaN;
   const simulatedRisk = simulationResult?.simulatedRisk ?? 0;
-  const riskDifference = simulationResult ? Number((simulatedRisk - currentRisk).toFixed(1)) : 0;
+  const riskDifference =
+    simulationResult && hasCurrentRisk
+      ? Number((simulatedRisk - currentRisk).toFixed(1))
+      : 0;
 
   const differenceLabel = useMemo(() => {
     if (!simulationResult) {
@@ -285,8 +297,8 @@ export function WhatIfRiskSimulator({ assessment, onComparisonFactors }: WhatIfR
                 <p className="text-sm font-semibold text-muted-foreground">{t("simulator.currentRisk")}</p>
                 <p className="mt-2 text-3xl font-bold text-foreground">{formatPercent(currentRisk)}</p>
               </div>
-              <span className={cn("inline-flex rounded-full border px-3 py-1 text-xs font-semibold", getRiskBadgeClasses(assessment.riskCategory))}>
-                {assessment.riskCategory}
+              <span className={cn("inline-flex rounded-full border px-3 py-1 text-xs font-semibold", getRiskBadgeClasses(hasCurrentRisk ? assessment.riskCategory : null))}>
+                {hasCurrentRisk ? assessment.riskCategory : "N/A"}
               </span>
             </div>
           </div>

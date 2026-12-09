@@ -15,7 +15,7 @@ export interface AnimasterCounterProps {
  * AnimasterCounter
  * From: Animaster Lib (https://animmasterlib.dev/)
  * Precision numerical animator with spring damping for risk probabilities,
- * biomarkers, and population statistics.
+ * biomarkers, and population statistics. Renders "N/A" when value is non-finite.
  */
 export function AnimasterCounter({
   value,
@@ -26,6 +26,7 @@ export function AnimasterCounter({
   className,
 }: AnimasterCounterProps) {
   const shouldReduceMotion = useReducedMotion();
+  const isValid = Number.isFinite(value);
   const motionVal = useMotionValue(0);
 
   const display = useTransform(motionVal, (current) => {
@@ -33,6 +34,8 @@ export function AnimasterCounter({
   });
 
   useEffect(() => {
+    if (!isValid) return;
+
     if (shouldReduceMotion) {
       motionVal.set(value);
       return;
@@ -44,7 +47,15 @@ export function AnimasterCounter({
     });
 
     return () => controls.stop();
-  }, [value, duration, shouldReduceMotion, motionVal]);
+  }, [value, duration, shouldReduceMotion, motionVal, isValid]);
+
+  if (!isValid) {
+    return (
+      <span className={cn("tabular-nums font-semibold", className)}>
+        N/A
+      </span>
+    );
+  }
 
   if (shouldReduceMotion) {
     return (

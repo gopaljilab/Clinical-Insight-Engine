@@ -161,3 +161,27 @@ test("copies, downloads JSON, and opens print using the toolbar actions", async 
   anchorClick.mockRestore();
   print.mockRestore();
 });
+
+test.each([null, undefined, Number.NaN])(
+  "shows N/A and omits severity styling when riskScore is %s",
+  (invalidScore) => {
+    const invalidAssessment = {
+      ...mockAssessment,
+      riskScore: invalidScore,
+      riskCategory: "LOW",
+    };
+
+    const { container } = render(
+      <AssessmentResult assessment={invalidAssessment as any} />,
+    );
+
+    expect(screen.queryByText(/0(?:\.0)?%/)).not.toBeInTheDocument();
+    expect(screen.getAllByText("N/A").length).toBeGreaterThanOrEqual(1);
+    expect(container.querySelector(".from-emerald-500\\/40")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Patient View" }));
+    expect(screen.queryByText(/0(?:\.0)?%/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/N\/A%/)).not.toBeInTheDocument();
+    expect(screen.getAllByText("N/A").length).toBeGreaterThanOrEqual(1);
+  },
+);
