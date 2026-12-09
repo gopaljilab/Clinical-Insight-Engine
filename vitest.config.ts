@@ -35,11 +35,7 @@ export default defineConfig({
           environment: "jsdom",
           setupFiles: ["./client/vitest.setup.ts"],
         },
-        resolve: {
-          alias: {
-            "@": path.resolve(__dirname, "client", "src"),
-          },
-        },
+        resolve: baseResolve,
       },
       {
         name: "server",

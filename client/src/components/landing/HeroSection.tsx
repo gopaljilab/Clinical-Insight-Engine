@@ -1,4 +1,5 @@
 import React from "react";
+import { motion, useReducedMotion } from "framer-motion";
 import { ArrowDown, ArrowRight, BarChart3 } from "lucide-react";
 import { formatRiskScore } from "@/components/landing/ScrollEffects";
 
@@ -148,59 +149,92 @@ export default function HeroSection({
   onLogin,
   dashboardPreview,
 }: HeroSectionProps) {
+  const reduce = Boolean(useReducedMotion());
+
+  const fadeUp = (delay = 0) =>
+    reduce
+      ? {}
+      : {
+          initial: { opacity: 0, y: 16 },
+          animate: { opacity: 1, y: 0 },
+          transition: { duration: 0.5, delay, ease: [0.22, 1, 0.36, 1] as const },
+        };
+
+  const fadeRight = reduce
+    ? {}
+    : {
+        initial: { opacity: 0, x: 24, scale: 0.98 },
+        animate: { opacity: 1, x: 0, scale: 1 },
+        transition: { duration: 0.6, delay: 0.16, ease: [0.22, 1, 0.36, 1] as const },
+      };
+
   return (
-    <section className="relative px-5 py-16 sm:px-6 lg:px-8 lg:py-24">
+    <section className="relative overflow-x-clip px-5 py-14 sm:px-6 lg:px-8 lg:py-20">
       <div className="relative mx-auto grid max-w-7xl items-center gap-12 lg:grid-cols-[1.04fr_0.96fr]">
         <div>
-          <div className="mb-6">
-            <span className="inline-flex items-center rounded-full bg-white/90 dark:bg-slate-900/90 px-4 py-2 text-xs font-bold uppercase tracking-[0.14em] text-[#2563EB] shadow-sm ring-1 ring-blue-100 dark:ring-blue-950/60">
+          <motion.div {...fadeUp(0)} className="mb-5">
+            <span className="inline-flex items-center rounded-full bg-white/90 dark:bg-slate-900/90 px-4 py-1.5 text-xs font-bold uppercase tracking-[0.14em] text-[#2563EB] shadow-xs ring-1 ring-blue-100 dark:ring-blue-950/60">
               Open-Source Clinical Decision Support
             </span>
-          </div>
+          </motion.div>
 
-          <h1 className="max-w-4xl text-4xl font-black leading-[1.12] tracking-tight text-[#1E293B] dark:text-slate-100 sm:text-5xl lg:text-6xl">
+          <motion.h1
+            {...fadeUp(0.06)}
+            className="max-w-4xl text-4xl font-bold leading-[1.12] tracking-tight text-[#0F172A] dark:text-slate-100 sm:text-5xl lg:text-[3.5rem]"
+          >
             Interpretable Diabetes Risk Assessment
-          </h1>
+          </motion.h1>
 
-          <p className="mt-6 max-w-2xl text-lg leading-8 text-slate-600 dark:text-slate-300 sm:text-xl">
+          <motion.p
+            {...fadeUp(0.12)}
+            className="mt-5 max-w-2xl text-base leading-7 text-[#64748B] dark:text-slate-300 sm:text-lg sm:leading-8"
+          >
             Explore how a scikit-learn logistic regression pipeline evaluates
             routine demographic and metabolic markers with transparent factor
             contributions and Dual-View summaries.
-          </p>
+          </motion.p>
 
-          <p className="mt-4 inline-block rounded-xl border border-amber-200 dark:border-amber-900/60 bg-amber-50 dark:bg-amber-950/40 px-3.5 py-2 text-sm font-semibold text-amber-900 dark:text-amber-200">
+          <motion.p
+            {...fadeUp(0.18)}
+            className="mt-4 inline-block rounded-xl border border-amber-200 dark:border-amber-900/60 bg-amber-50 dark:bg-amber-950/40 px-3.5 py-2 text-xs sm:text-sm font-semibold text-amber-900 dark:text-amber-200"
+          >
             Research prototype for education. Not a medical device.
-          </p>
+          </motion.p>
 
-          <div className="mt-8 flex flex-col gap-4 sm:flex-row">
+          <motion.div {...fadeUp(0.24)} className="mt-7 flex flex-col gap-3.5 sm:flex-row">
             <a
               href="https://github.com/gopaljilab/Clinical-Insight-Engine/issues"
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center justify-center gap-2 rounded-2xl bg-[#2563EB] px-7 py-4 text-base font-black text-white shadow-md shadow-blue-600/20 transition-colors hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-300"
+              className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#2563EB] px-6 py-3.5 text-sm sm:text-base font-bold text-white shadow-sm transition-colors hover:bg-[#1D4ED8] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-300"
             >
               Request a Demo
-              <ArrowRight className="h-5 w-5" aria-hidden="true" />
+              <ArrowRight className="h-4 w-4 sm:h-5 sm:w-5" aria-hidden="true" />
             </a>
             <a
               href="#features"
-              className="inline-flex items-center justify-center gap-2 rounded-2xl border border-slate-300 dark:border-slate-700 bg-white/90 dark:bg-slate-900/90 px-7 py-4 text-base font-black text-[#1E293B] dark:text-slate-200 shadow-sm transition-colors hover:border-[#2563EB] hover:text-[#2563EB] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-300"
+              className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white/95 dark:bg-slate-900/90 px-6 py-3.5 text-sm sm:text-base font-bold text-[#0F172A] dark:text-slate-200 shadow-xs transition-colors hover:border-[#2563EB] hover:text-[#2563EB] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-300"
             >
               See Features
             </a>
-          </div>
+          </motion.div>
 
           {onLogin && (
-            <button
-              type="button"
-              onClick={onLogin}
-              className="mt-5 inline-flex rounded-lg px-1 py-0.5 text-sm font-black text-[#2563EB] dark:text-blue-400 transition-colors hover:text-blue-700 dark:hover:text-blue-300 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-300"
-            >
-              Already have access? Login to your workspace
-            </button>
+            <motion.div {...fadeUp(0.28)}>
+              <button
+                type="button"
+                onClick={onLogin}
+                className="mt-5 inline-flex rounded-lg px-1 py-0.5 text-sm font-bold text-[#2563EB] dark:text-blue-400 transition-colors hover:text-[#1D4ED8] dark:hover:text-blue-300 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-300"
+              >
+                Already have access? Login to your workspace
+              </button>
+            </motion.div>
           )}
 
-          <div className="mt-10 grid max-w-xl grid-cols-1 gap-4 sm:grid-cols-3">
+          <motion.div
+            {...fadeUp(0.32)}
+            className="mt-9 grid max-w-xl grid-cols-1 gap-3.5 sm:grid-cols-3"
+          >
             {[
               ["8 Core Inputs", "+ 2 optional lab fields"],
               ["Dual Views", "Clinician & patient modes"],
@@ -208,28 +242,48 @@ export default function HeroSection({
             ].map(([value, label]) => (
               <div
                 key={value}
-                className="rounded-2xl bg-white/85 dark:bg-slate-900/80 p-4 shadow-sm ring-1 ring-slate-200/80 dark:ring-slate-800"
+                className="rounded-xl bg-white/90 dark:bg-slate-900/80 p-4 shadow-xs border border-slate-200/80 dark:border-slate-800"
               >
-                <p className="text-xl font-black text-[#1E293B] dark:text-slate-100">
+                <p className="text-lg font-bold text-[#0F172A] dark:text-slate-100">
                   {value}
                 </p>
-                <p className="mt-1 text-xs font-semibold uppercase tracking-[0.12em] text-slate-600 dark:text-slate-400">
+                <p className="mt-1 text-[11px] font-semibold uppercase tracking-[0.1em] text-[#64748B] dark:text-slate-400">
                   {label}
                 </p>
               </div>
             ))}
-          </div>
+          </motion.div>
         </div>
 
-        <div>{dashboardPreview ?? <DashboardPreview />}</div>
+        <motion.div
+          {...fadeRight}
+          animate={
+            reduce
+              ? undefined
+              : {
+                  opacity: 1,
+                  x: 0,
+                  scale: 1,
+                }
+          }
+          whileHover={reduce ? undefined : { y: -4 }}
+          transition={{ duration: 0.3, ease: "easeOut" }}
+          className="relative"
+        >
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -inset-4 -z-10 rounded-[2.5rem] bg-gradient-to-tr from-blue-500/10 via-sky-400/5 to-transparent blur-2xl dark:from-blue-500/15"
+          />
+          {dashboardPreview ?? <DashboardPreview />}
+        </motion.div>
       </div>
 
-      <div className="flex justify-center pt-14">
+      <div className="flex justify-center pt-12">
         <a
           href="#workflow"
-          className="inline-flex flex-col items-center gap-2 rounded-xl px-3 py-1.5 text-slate-500 dark:text-slate-400 transition-colors hover:text-[#2563EB] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-300"
+          className="inline-flex flex-col items-center gap-1.5 rounded-xl px-3 py-1.5 text-slate-500 dark:text-slate-400 transition-colors hover:text-[#2563EB] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-300"
         >
-          <span className="text-xs font-semibold uppercase tracking-[0.18em]">
+          <span className="text-xs font-semibold uppercase tracking-[0.16em]">
             Scroll to Workflow
           </span>
           <ArrowDown className="h-4 w-4" aria-hidden="true" />

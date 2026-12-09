@@ -80,3 +80,38 @@ describe("AppLayout sign-out", () => {
     expect(mockSetLocation).toHaveBeenCalledWith("/");
   });
 });
+
+describe("AppLayout navigation structure", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("renders grouped navigation sections, active state, and toggles the mobile drawer", async () => {
+    vi.spyOn(ApiClient, "get").mockResolvedValue({ user: { email: "doc@example.com", name: "Dr. Pat" } });
+
+    render(
+      <AppLayout>
+        <div>Workspace Content</div>
+      </AppLayout>,
+    );
+
+    expect(await screen.findByText("Workspace Content")).toBeInTheDocument();
+    for (const group of ["Workspace", "Patients", "Intelligence", "Data Management", "Preferences"]) {
+      expect(screen.getByText(group)).toBeInTheDocument();
+    }
+
+    const activeLinks = screen.getAllByRole("link", { current: "page" });
+    expect(activeLinks.length).toBeGreaterThanOrEqual(1);
+    expect(activeLinks[0]).toHaveAttribute("href", "/dashboard");
+
+    const openMenuBtn = screen.getByRole("button", { name: /open.*menu/i });
+    expect(openMenuBtn).toHaveAttribute("aria-expanded", "false");
+
+    fireEvent.click(openMenuBtn);
+    const closeButtons = screen.getAllByRole("button", { name: /close.*menu/i });
+    expect(closeButtons[0]).toHaveAttribute("aria-expanded", "true");
+
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.getByRole("button", { name: /open.*menu/i })).toHaveAttribute("aria-expanded", "false");
+  });
+});

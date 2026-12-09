@@ -192,50 +192,50 @@ export function WhatIfRiskSimulator({ assessment, onComparisonFactors }: WhatIfR
   };
 
   return (
-    <section className="rounded-3xl border border-border bg-card p-6 shadow-sm">
+    <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-card p-5 sm:p-6 shadow-xs">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.24em] text-primary/80">
+          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#2563EB]">
             {t("simulator.title")}
           </p>
-          <h3 className="mt-2 text-xl font-bold text-foreground">{t("simulator.heading")}</h3>
-          <p className="mt-2 text-sm leading-6 text-muted-foreground">
+          <h3 className="mt-1.5 text-lg sm:text-xl font-bold text-foreground">{t("simulator.heading")}</h3>
+          <p className="mt-1.5 text-sm leading-6 text-muted-foreground">
             {t("simulator.description")}
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <button
             type="button"
             onClick={toggleComparison}
             disabled={!simulationResult}
             className={cn(
-              "inline-flex items-center justify-center gap-2 rounded-xl border px-4 py-2 text-sm font-bold transition disabled:cursor-not-allowed disabled:opacity-40",
+              "inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border px-3.5 py-2 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:cursor-not-allowed disabled:opacity-40",
               showComparison
-                ? "bg-primary text-white border-primary"
+                ? "bg-[#2563EB] text-white border-[#2563EB]"
                 : "bg-card text-foreground border-border hover:bg-secondary/50"
             )}
           >
-            <BarChart3 className="h-4 w-4" />
+            <BarChart3 className="h-4 w-4" aria-hidden="true" />
             {showComparison ? t("simulator.showingWhatIf") : t("simulator.compareCharts")}
           </button>
           <button
             type="button"
             disabled={whatIfMutation.isPending}
             onClick={handleRunSimulation}
-            className="inline-flex items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2 text-sm font-bold text-white transition hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-60"
+            className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-[#2563EB] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#1D4ED8] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
           >
             {whatIfMutation.isPending ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
+              <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
             ) : (
-              <TrendingUp className="h-4 w-4" />
+              <TrendingUp className="h-4 w-4" aria-hidden="true" />
             )}
             {t("simulator.runSimulation")}
           </button>
         </div>
       </div>
 
-      <div className="mt-6 grid gap-6 xl:grid-cols-[1.35fr_1fr]">
-        <div className="rounded-3xl border border-border bg-secondary/75 p-5">
+      <div className="mt-5 grid gap-5 xl:grid-cols-[1.35fr_1fr]">
+        <div className="rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/40 p-4 sm:p-5">
           <div className="grid gap-4 sm:grid-cols-2">
             <label className="space-y-2">
               <span className="text-sm font-semibold text-foreground">{t("simulator.bmi")}</span>
@@ -290,12 +290,12 @@ export function WhatIfRiskSimulator({ assessment, onComparisonFactors }: WhatIfR
           </div>
         </div>
 
-        <div className="grid gap-4">
-          <div className="rounded-3xl border border-border bg-background p-5">
+        <div className="grid gap-3.5">
+          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-background p-4">
             <div className="flex items-center justify-between gap-3">
               <div>
-                <p className="text-sm font-semibold text-muted-foreground">{t("simulator.currentRisk")}</p>
-                <p className="mt-2 text-3xl font-bold text-foreground">{formatPercent(currentRisk)}</p>
+                <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{t("simulator.currentRisk")}</p>
+                <p className="mt-1.5 text-2xl sm:text-3xl font-bold text-foreground tabular-nums">{formatPercent(currentRisk)}</p>
               </div>
               <span className={cn("inline-flex rounded-full border px-3 py-1 text-xs font-semibold", getRiskBadgeClasses(hasCurrentRisk ? assessment.riskCategory : null))}>
                 {hasCurrentRisk ? assessment.riskCategory : "N/A"}
@@ -303,46 +303,46 @@ export function WhatIfRiskSimulator({ assessment, onComparisonFactors }: WhatIfR
             </div>
           </div>
 
-          <div className="rounded-3xl border border-border bg-background p-5">
+          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-background p-4">
             <div className="flex items-center justify-between gap-3">
               <div>
-                <p className="text-sm font-semibold text-muted-foreground">{t("simulator.simulatedRisk")}</p>
-                <p className="mt-2 text-3xl font-bold text-foreground">
+                <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{t("simulator.simulatedRisk")}</p>
+                <p className="mt-1.5 text-2xl sm:text-3xl font-bold text-foreground tabular-nums">
                   {simulationResult ? formatPercent(simulatedRisk) : "--"}
                 </p>
               </div>
-              <span className={cn("inline-flex rounded-full border px-3 py-1 text-xs font-semibold", simulationResult ? getRiskBadgeClasses(simulationResult.riskCategory) : "text-slate-500 bg-slate-100 border-slate-200")}>
+              <span className={cn("inline-flex rounded-full border px-3 py-1 text-xs font-semibold", simulationResult ? getRiskBadgeClasses(simulationResult.riskCategory) : "text-slate-500 bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700")}>
                 {simulationResult?.riskCategory ?? t("simulator.pending")}
               </span>
             </div>
           </div>
 
-          <div className={cn("rounded-3xl border p-5", getDeltaStyles(riskDifference))}>
+          <div className={cn("rounded-xl border p-4", getDeltaStyles(riskDifference))}>
             <div className="flex items-center gap-3">
-              <div className="h-10 w-10 rounded-2xl bg-current/5 grid place-items-center text-current">
-                {riskDifference < 0 ? <TrendingDown className="h-5 w-5" /> : <TrendingUp className="h-5 w-5" />}
+              <div className="h-9 w-9 rounded-lg bg-current/10 grid place-items-center text-current shrink-0">
+                {riskDifference < 0 ? <TrendingDown className="h-4 w-4" aria-hidden="true" /> : <TrendingUp className="h-4 w-4" aria-hidden="true" />}
               </div>
               <div>
-                <p className="text-sm font-semibold text-foreground">{t("simulator.riskDifference")}</p>
-                <p className="mt-2 text-lg font-bold">{simulationResult ? `${riskDifference > 0 ? "+" : ""}${riskDifference.toFixed(1)}%` : "--"}</p>
+                <p className="text-xs font-semibold uppercase tracking-wider text-foreground">{t("simulator.riskDifference")}</p>
+                <p className="mt-0.5 text-lg font-bold tabular-nums">{simulationResult ? `${riskDifference > 0 ? "+" : ""}${riskDifference.toFixed(1)}%` : "--"}</p>
               </div>
             </div>
-            <p className="mt-3 text-sm text-muted-foreground">{differenceLabel}</p>
+            <p className="mt-2.5 text-xs sm:text-sm text-muted-foreground">{differenceLabel}</p>
           </div>
         </div>
       </div>
 
       {batchResult?.ranked && batchResult.ranked.length > 0 ? (
-        <div className="mt-6 rounded-3xl border border-border bg-secondary/80 p-5">
-          <div className="flex items-center gap-2 text-sm font-semibold text-foreground mb-4">
-            <CheckCircle2 className="h-4 w-4 text-green-600" />
+        <div className="mt-5 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/40 p-4 sm:p-5">
+          <div className="flex items-center gap-2 text-sm font-semibold text-foreground mb-3">
+            <CheckCircle2 className="h-4 w-4 text-[#16A34A]" aria-hidden="true" />
             {t("simulator.biggestImpact")}
           </div>
-          <div className="grid gap-3">
+          <div className="grid gap-2.5">
             {batchResult.ranked.slice(0, 5).map((item: any, i: number) => {
               const isReduction = item.riskReduction > 0;
               return (
-                <div key={item.delta} className="flex items-center justify-between rounded-2xl border border-border/70 bg-card p-4 text-sm">
+                <div key={item.delta} className="flex items-center justify-between gap-3 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-card px-4 py-3 text-sm">
                   <div className="flex items-center gap-3">
                     <span className="flex h-7 w-7 items-center justify-center rounded-full bg-primary/10 text-xs font-bold text-primary">
                       {i + 1}

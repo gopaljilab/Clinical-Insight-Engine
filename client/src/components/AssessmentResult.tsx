@@ -1,15 +1,14 @@
 import React, { useMemo, useState } from "react";
 import { type AssessmentResponse } from "@shared/routes";
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, ReferenceLine, Cell, LineChart, Line, CartesianGrid, Legend, RadialBarChart, RadialBar, PolarAngleAxis } from "recharts";
-import { AlertCircle, FileText, CheckCircle2, TrendingUp, TrendingDown, Info, HeartPulse, Activity, UserCircle, Stethoscope, Eye, Share2, Loader2, Printer, Download, MonitorPlay, Pencil, X, Save, Calendar } from "lucide-react";
+import { AlertCircle, FileText, CheckCircle2, Info, HeartPulse, Activity, UserCircle, Stethoscope, Loader2, Printer, Download, MonitorPlay, Pencil, X, Save, Calendar } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import { CopySummaryButton } from "@/components/CopySummaryButton";
-import { useAssessments, useWhatIfAuto, useUpdateClinicalNote, usePatientAssessments } from "@/hooks/use-assessments";
+import { useWhatIfAuto, useUpdateClinicalNote, usePatientAssessments } from "@/hooks/use-assessments";
 import { downloadClinicalAssessmentPdf, downloadPatientHandoutPdf } from "@/utils/clinicalPdfReport";
 import { PatientPresentationMode } from "./PatientPresentationMode";
 import { WhatIfRiskSimulator } from "./WhatIfRiskSimulator";
-import { Recommendations } from "./Recommendations";
 import { PredictionExplanation } from "./PredictionExplanation";
 import { DataQualityAlerts } from "./DataQualityAlerts";
 import { BiomarkerAlerts } from "./BiomarkerAlerts";
@@ -17,6 +16,8 @@ import { ClinicalAttentionNavigator } from "./ClinicalAttentionNavigator";
 import { ClinicalCopilot } from "./ClinicalCopilot";
 import { ClinicalNoteViewer } from "./ClinicalNoteViewer";
 import { ExplainabilityPanel } from "./assessment/ExplainabilityPanel";
+import { AssessmentSectionNav } from "./assessment/AssessmentSectionNav";
+import { GroupedRecommendations } from "./assessment/GroupedRecommendations";
 import { CollaborativeNotes } from "./CollaborativeNotes";
 import { PathToImprovement } from "./assessment/PathToImprovement";
 import { Textarea } from "@/components/ui/textarea";
@@ -81,6 +82,7 @@ const getFactorReason = (factor: RiskFactor, t: (key: string) => string) => {
 
 export function AssessmentResult({ assessment, onClearResult }: AssessmentResultProps) {
   const { t, i18n } = useTranslation();
+  const shouldReduceMotion = useReducedMotion();
   const [view, setView] = useState<"patient" | "clinician">("clinician");
   const [isPresenting, setIsPresenting] = useState(false);
   const [isGeneratingPDF, setIsGeneratingPDF] = useState(false);
@@ -177,9 +179,6 @@ export function AssessmentResult({ assessment, onClearResult }: AssessmentResult
     }
   };
 
-  const { data: assessmentsResponse } = useAssessments();
-  const assessmentHistory = assessmentsResponse?.data ?? [];
-
   const { data: patientAssessmentsResponse } = usePatientAssessments(assessment.patientName);
   const patientHistory = useMemo(() => {
     const history = patientAssessmentsResponse?.pages.flatMap(page => page.data) ?? [];
@@ -271,21 +270,53 @@ export function AssessmentResult({ assessment, onClearResult }: AssessmentResult
     t("patientResult.clinicianAction3"),
   ];
 
+  const clinicianSections = useMemo(
+    () => [
+      { id: "section-overview", label: "Overview" },
+      { id: "section-factors", label: "Risk Factors" },
+      { id: "section-simulator", label: "Risk Simulator" },
+      { id: "section-trends", label: "Trends" },
+      { id: "section-recommendations", label: "Recommendations" },
+      { id: "section-notes", label: "Notes" },
+    ],
+    [],
+  );
+
+  const formattedDate = assessment?.createdAt
+    ? new Date(assessment.createdAt).toLocaleDateString(undefined, {
+        year: "numeric",
+        month: "short",
+        day: "numeric",
+      })
+    : "Current session";
+
+  const clampedGaugePercent = hasValidRiskScore
+    ? Math.max(0, Math.min(100, numericRiskScore))
+    : 0;
+
   return (
-    <motion.div 
+    <motion.div
       id="assessment-result-wrapper"
-      initial={{ opacity: 0, y: 20 }}
+      initial={shouldReduceMotion ? false : { opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
-      className="box-border w-full min-w-0 max-w-full bg-card rounded-2xl shadow-xl shadow-black/5 border border-border/60 flex flex-col"
+      transition={{ duration: shouldReduceMotion ? 0 : 0.25, ease: "easeOut" }}
+      className="box-border w-full min-w-0 max-w-full bg-card rounded-2xl shadow-sm border border-slate-200 dark:border-slate-800 flex flex-col"
     >
-      <div className="flex min-w-0 flex-col gap-3 border-b border-border/60 bg-muted/30 p-3 sm:p-4">
+      <div className="flex min-w-0 flex-col gap-3 border-b border-slate-200/80 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/40 p-4 sm:p-5 rounded-t-2xl">
         <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <h2 className="min-w-0 text-lg font-bold text-foreground">{t("patientResult.assessmentComplete")}</h2>
+          <div className="min-w-0 space-y-0.5">
+            <h2 className="min-w-0 text-lg sm:text-xl font-bold text-[#0F172A] dark:text-slate-100">
+              {t("patientResult.assessmentComplete")}
+            </h2>
+            <p className="text-xs sm:text-sm text-[#64748B] dark:text-slate-400">
+              {assessment.patientName || "Patient Record"} · {formattedDate}
+            </p>
+          </div>
           {onClearResult && (
             <button
               type="button"
               onClick={onClearResult}
-              className="inline-flex min-h-10 max-w-full shrink-0 items-center justify-center rounded-lg border border-border bg-background px-3 py-2 text-sm font-semibold text-primary transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+              className="print:hidden inline-flex min-h-10 max-w-full shrink-0 items-center justify-center rounded-lg border border-slate-200 dark:border-slate-700 bg-background px-3.5 py-2 text-sm font-semibold text-[#2563EB] dark:text-blue-400 transition-colors hover:bg-slate-100 dark:hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2"
             >
               {t("patientResult.clearResult")}
             </button>
@@ -408,17 +439,17 @@ export function AssessmentResult({ assessment, onClearResult }: AssessmentResult
           {view === "patient" ? (
             <motion.div
               key="patient"
-              initial={{ opacity: 0, x: -10 }}
+              initial={shouldReduceMotion ? false : { opacity: 0, x: -8 }}
               animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: 10 }}
-              transition={{ duration: 0.2, ease: "easeInOut" }}
+              exit={shouldReduceMotion ? undefined : { opacity: 0, x: 8 }}
+              transition={{ duration: shouldReduceMotion ? 0 : 0.18, ease: "easeInOut" }}
               id="assessment-patient-view"
               className="min-w-0 space-y-8"
             >
               {/* Patient Hero */}
               <div className="text-center space-y-4 max-w-2xl mx-auto">
                 <div className="inline-flex items-center gap-2 rounded-full border border-primary/20 bg-primary/5 px-4 py-2 text-xs font-bold uppercase tracking-wide text-primary">
-                  <UserCircle className="h-4 w-4" />
+                  <UserCircle className="h-4 w-4" aria-hidden="true" />
                   {t("patientResult.plainLanguage")}
                 </div>
                 <h2 className="text-xl sm:text-2xl font-bold text-foreground">{t("patientResult.yourHealthAssessment")}</h2>
@@ -446,7 +477,7 @@ export function AssessmentResult({ assessment, onClearResult }: AssessmentResult
                     </RadialBarChart>
                     <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
                       <span className="text-xs font-bold uppercase tracking-widest text-muted-foreground">{t("patientResult.riskLevel")}</span>
-                      <span className={cn("text-3xl sm:text-4xl font-black", gaugeTone.textClass)}>
+                      <span className={cn("text-3xl sm:text-4xl font-black tabular-nums", gaugeTone.textClass)}>
                         {hasValidRiskScore ? `${riskScore}%` : "N/A"}
                       </span>
                       <span className={cn("text-sm font-bold uppercase tracking-wide", gaugeTone.textClass)}>
@@ -455,13 +486,13 @@ export function AssessmentResult({ assessment, onClearResult }: AssessmentResult
                     </div>
                   </div>
                 </div>
-                <p className="text-muted-foreground text-lg">
+                <p className="text-muted-foreground text-base sm:text-lg">
                   {t("patientResult.basedOnInfo")}<strong>{assessment?.riskCategory?.toLowerCase() ?? "unknown"}</strong>.
                 </p>
                 <p className="text-xs text-muted-foreground">
                   {assessment.predictionMethod === "rule_based" || assessment.fallbackUsed
                     ? t("patientResult.ruleBasedDisclaimer")
-                    : `ML model · ${assessment.modelVersion || "version not recorded"} · synthetic training data`}
+                    : `Model-estimated risk (${assessment.modelVersion || "version not recorded"}) for educational use — not a medical diagnosis.`}
                 </p>
               </div>
 
@@ -469,8 +500,8 @@ export function AssessmentResult({ assessment, onClearResult }: AssessmentResult
 
               <div className="grid gap-4 md:grid-cols-3">
                 {patientGuidance.map((item, index) => (
-                  <div key={item} className="rounded-xl border border-border bg-card p-4 shadow-sm">
-                    <div className="mb-3 flex h-9 w-9 items-center justify-center rounded-full bg-primary/10 text-sm font-bold text-primary">
+                  <div key={item} className="rounded-xl border border-border bg-card p-4 shadow-xs">
+                    <div className="mb-3 flex h-8 w-8 items-center justify-center rounded-full bg-primary/10 text-sm font-bold text-primary">
                       {index + 1}
                     </div>
                     <p className="text-sm leading-6 text-muted-foreground">{item}</p>
@@ -488,355 +519,485 @@ export function AssessmentResult({ assessment, onClearResult }: AssessmentResult
           ) : (
             <motion.div
               key="clinician"
-              initial={{ opacity: 0, x: 10 }}
+              initial={shouldReduceMotion ? false : { opacity: 0, x: 8 }}
               animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: -10 }}
-              transition={{ duration: 0.2, ease: "easeInOut" }}
+              exit={shouldReduceMotion ? undefined : { opacity: 0, x: -8 }}
+              transition={{ duration: shouldReduceMotion ? 0 : 0.18, ease: "easeInOut" }}
               id="assessment-clinician-view"
               className="min-w-0 space-y-8"
             >
-              <WhatIfRiskSimulator assessment={assessment} onComparisonFactors={setWhatIfFactors} />
+              <AssessmentSectionNav sections={clinicianSections} />
 
-              <SkiperSeverityCard
-                severity={cardSeverity}
-                className="p-5"
-              >
-                <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                  <div>
-                    <p className="text-xs font-bold uppercase tracking-wide text-primary">{t("patientResult.clinicianDecision")}</p>
-                    <h2 className="mt-1 text-2xl font-bold text-foreground">{t("patientResult.detailedInterpretation")}</h2>
-                    <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
-                      {t("patientResult.clinicianViewDesc")}
+              {/* 1. OVERVIEW */}
+              <section id="section-overview" aria-labelledby="heading-overview" className="scroll-mt-28 md:scroll-mt-16 space-y-5">
+                <SkiperSeverityCard
+                  severity={cardSeverity}
+                  className="p-5 sm:p-6"
+                >
+                  <div className="grid gap-6 lg:grid-cols-[1.25fr_0.95fr] lg:items-center">
+                    <div className="space-y-3">
+                      <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                        <span className="font-bold uppercase tracking-[0.14em] text-[#2563EB] dark:text-blue-400">
+                          {t("patientResult.clinicianDecision")}
+                        </span>
+                        <span aria-hidden="true">·</span>
+                        <span>{assessment.patientName || "Patient Record"}</span>
+                        <span aria-hidden="true">·</span>
+                        <span>{formattedDate}</span>
+                      </div>
+                      <h2 id="heading-overview" className="text-2xl font-bold text-foreground">
+                        {t("patientResult.detailedInterpretation")}
+                      </h2>
+                      <p className="max-w-2xl text-sm leading-6 text-muted-foreground">
+                        {t("patientResult.clinicianViewDesc")}
+                      </p>
+                      <div className="rounded-xl border border-slate-200/80 dark:border-slate-800 bg-muted/40 px-3.5 py-2.5 text-xs text-muted-foreground">
+                        This score is a machine-learning model estimate for educational and research decision support — <strong>not a medical diagnosis</strong>.
+                      </div>
+                    </div>
+
+                    <div className="rounded-xl border border-slate-200/90 dark:border-slate-800 bg-background/95 p-5 shadow-xs space-y-3">
+                      <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#64748B] dark:text-slate-400">
+                        MODEL-ESTIMATED RISK
+                      </p>
+                      <div className="flex flex-wrap items-baseline justify-between gap-3">
+                        <p className={cn("text-4xl sm:text-5xl font-black font-display tracking-tight tabular-nums", gaugeTone.textClass)}>
+                          {hasValidRiskScore ? (
+                            <AnimasterCounter value={numericRiskScore} decimals={1} suffix="%" />
+                          ) : (
+                            <span>N/A</span>
+                          )}
+                        </p>
+                        <div className={cn("inline-flex w-fit rounded-full border px-3 py-1 text-xs sm:text-sm font-bold uppercase tracking-wide", getRiskColor(assessment.riskCategory, hasValidRiskScore))}>
+                          {hasValidRiskScore ? `${assessment.riskCategory} ${t("patientResult.riskLabel")}` : "N/A"}
+                        </div>
+                      </div>
+                      <div className="space-y-1.5">
+                        <div className="h-2.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800" aria-hidden="true">
+                          <div
+                            className="h-full rounded-full transition-all duration-500"
+                            style={{
+                              width: `${clampedGaugePercent}%`,
+                              backgroundColor: gaugeTone.fill,
+                            }}
+                          />
+                        </div>
+                        <div className="flex justify-between text-[10px] font-medium text-[#64748B] dark:text-slate-400 tabular-nums">
+                          <span>Low (&lt;30)</span>
+                          <span>Moderate (30–59)</span>
+                          <span>High (≥60)</span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </SkiperSeverityCard>
+
+                {/* Clinical Snapshot & Model Metadata */}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  <div className="bg-card border border-slate-200 dark:border-slate-800 p-4 sm:p-5 rounded-xl shadow-xs">
+                    <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-1">{t("patientResult.predictedRisk")}</p>
+                    <p className="text-2xl font-bold font-display tabular-nums">
+                      {hasValidRiskScore ? `${riskScore}%` : "N/A"}
+                    </p>
+                    <p className="text-xs text-muted-foreground mt-2">
+                      {assessment.predictionMethod === "rule_based" || assessment.fallbackUsed
+                        ? "Clinical rule-based estimate — not an ML prediction"
+                        : assessment.predictionMethod === "ml_model"
+                          ? "ML logistic regression probability"
+                          : "Prediction method not recorded"}
                     </p>
                   </div>
-                  <div className={cn("inline-flex w-fit rounded-full border px-3 py-1 text-sm font-bold", getRiskColor(assessment.riskCategory, hasValidRiskScore))}>
-                    {hasValidRiskScore ? `${assessment.riskCategory} ${t("patientResult.riskLabel")}` : "N/A"}
+                  <div className="bg-card border border-slate-200 dark:border-slate-800 p-4 sm:p-5 rounded-xl shadow-xs">
+                    <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-1">{t("assessment.riskCategory")}</p>
+                    <div className={cn("inline-flex px-3 py-1 rounded-full border text-sm font-bold mt-1", getRiskColor(assessment.riskCategory, hasValidRiskScore))}>
+                      {hasValidRiskScore ? assessment.riskCategory : "N/A"}
+                    </div>
+                    <p className="text-xs text-muted-foreground mt-2">Model version: {assessment.modelVersion || "unknown"}</p>
+                  </div>
+                  <div className="bg-card border border-slate-200 dark:border-slate-800 p-4 sm:p-5 rounded-xl shadow-xs">
+                    <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-2">{t("patientResult.vitalsSummary")}</p>
+                    <div className="grid grid-cols-3 gap-3 text-sm">
+                      <div>
+                        <p className="text-[11px] text-muted-foreground">BMI</p>
+                        <p className="font-semibold tabular-nums">{assessment?.bmi ?? "--"}</p>
+                      </div>
+                      <div>
+                        <p className="text-[11px] text-muted-foreground">HbA1c</p>
+                        <p className="font-semibold tabular-nums">{assessment?.hba1cLevel ? `${assessment.hba1cLevel}%` : "--"}</p>
+                      </div>
+                      <div>
+                        <p className="text-[11px] text-muted-foreground">Glucose</p>
+                        <p className="font-semibold tabular-nums">{assessment?.bloodGlucoseLevel ?? "--"}</p>
+                      </div>
+                    </div>
                   </div>
                 </div>
-              </SkiperSeverityCard>
 
-              {/* Clinician Top Metrics */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <div className="bg-card border border-border p-5 rounded-xl shadow-sm">
-                  <p className="text-sm font-medium text-muted-foreground mb-1">{t("patientResult.predictedRisk")}</p>
-                  <p className="text-3xl font-bold font-display flex items-baseline gap-1">
-                    {hasValidRiskScore ? (
-                      <AnimasterCounter value={numericRiskScore} decimals={1} suffix="%" />
-                    ) : (
-                      <span>N/A</span>
-                    )}
-                  </p>
-                  <p className="text-xs text-muted-foreground mt-2">
-                    {assessment.predictionMethod === "rule_based" || assessment.fallbackUsed
-                      ? "Clinical rule-based estimate — not an ML prediction"
-                      : assessment.predictionMethod === "ml_model"
-                        ? "Model probability; not calibrated clinical certainty"
-                        : "Prediction method not recorded for this historical result"}
-                  </p>
-                </div>
-                <div className="bg-card border border-border p-5 rounded-xl shadow-sm">
-                  <p className="text-sm font-medium text-muted-foreground mb-1">{t("assessment.riskCategory")}</p>
-                  <div className={cn("inline-flex px-3 py-1 rounded-full text-sm font-bold mt-1", getRiskColor(assessment.riskCategory, hasValidRiskScore))}>
-                    {hasValidRiskScore ? assessment.riskCategory : "N/A"}
-                  </div>
-                  <p className="text-xs text-muted-foreground mt-2">Model version: {assessment.modelVersion || "unknown"}</p>
-                </div>
-                <div className="bg-card border border-border p-5 rounded-xl shadow-sm">
-                  <p className="text-sm font-medium text-muted-foreground mb-1">{t("patientResult.vitalsSummary")}</p>
-                  <div className="flex flex-col sm:flex-row gap-4 mt-2">
-                    <div>
-                      <p className="text-xs text-muted-foreground">BMI</p>
-                      <p className="font-semibold">{assessment?.bmi ?? "--"}</p>
-                    </div>
-                    <div>
-                      <p className="text-xs text-muted-foreground">HbA1c</p>
-                      <p className="font-semibold">{assessment?.hba1cLevel ? `${assessment.hba1cLevel}%` : "--"}</p>
-                    </div>
-                    <div>
-                      <p className="text-xs text-muted-foreground">Glucose</p>
-                      <p className="font-semibold">{assessment?.bloodGlucoseLevel ?? "--"}</p>
-                    </div>
-                  </div>
-                </div>
-              </div>
-              <p className="text-xs text-muted-foreground">Research/prototype decision-support tool only. This estimate is not a diagnosis and does not replace professional medical assessment. The model also uses default values for insulin and skin thickness, which this form does not collect.</p>
-
-              <div className="mt-4 space-y-4">
                 <DataQualityAlerts alerts={assessment.qualityAlerts} />
                 <ClinicalAttentionNavigator navigator={assessment.attentionNavigator} />
-              </div>
+                <BiomarkerAlerts alerts={(assessment as any).biomarkerAlerts ?? (assessment as any).alerts ?? undefined} />
+              </section>
 
-              <div className="grid gap-4 md:grid-cols-2">
-                <div className="rounded-xl border border-border bg-card p-5 shadow-sm">
-                  <h3 className="mb-3 flex items-center gap-2 font-bold">
-                    <AlertCircle className="h-5 w-5 text-amber-500" />
-                    {t("patientResult.riskDrivingFactors")}
+              {/* 2. RISK FACTORS */}
+              <section id="section-factors" aria-labelledby="heading-factors" className="scroll-mt-28 md:scroll-mt-16 space-y-5">
+                <div>
+                  <h3 id="heading-factors" className="text-lg sm:text-xl font-bold text-[#0F172A] dark:text-slate-100">
+                    Risk Factor Breakdown &amp; Contributions
                   </h3>
-                  <div className="space-y-3">
-                    {positiveFactors.length > 0 ? positiveFactors.map((factor: any) => (
-                      <div key={factor.name} className="rounded-lg bg-amber-50 p-3 text-sm text-amber-950">
-                        <p className="font-semibold">{factor.name}</p>
-                        <p className="mt-1 text-amber-900/80">{factor.description}</p>
+                  <p className="text-sm text-[#64748B] dark:text-slate-400">
+                    Actual model-derived biomarkers pushing estimated risk higher or acting protectively.
+                  </p>
+                </div>
+
+                <div className="grid gap-4 md:grid-cols-2">
+                  <div className="rounded-xl border border-red-200/70 dark:border-red-900/40 bg-card p-5 shadow-xs">
+                    <h4 className="mb-3 flex items-center gap-2 font-bold text-[#0F172A] dark:text-slate-100">
+                      <AlertCircle className="h-4 w-4 text-[#DC2626]" aria-hidden="true" />
+                      {t("patientResult.riskDrivingFactors")}
+                    </h4>
+                    <div className="space-y-2.5">
+                      {positiveFactors.length > 0 ? positiveFactors.map((factor: any) => (
+                        <div key={factor.name} className="rounded-lg border border-red-200/70 dark:border-red-900/50 bg-red-50/70 dark:bg-red-950/30 p-3 text-sm">
+                          <p className="font-semibold text-[#0F172A] dark:text-red-200">{factor.name}</p>
+                          <p className="mt-1 text-xs leading-relaxed text-red-900/80 dark:text-red-300/90">{factor.description}</p>
+                        </div>
+                      )) : (
+                        <p className="text-sm text-muted-foreground">{t("patientResult.noRiskDriving")}</p>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="rounded-xl border border-emerald-200/70 dark:border-emerald-900/40 bg-card p-5 shadow-xs">
+                    <h4 className="mb-3 flex items-center gap-2 font-bold text-[#0F172A] dark:text-slate-100">
+                      <CheckCircle2 className="h-4 w-4 text-[#16A34A]" aria-hidden="true" />
+                      {t("patientResult.protectiveSignals")}
+                    </h4>
+                    <div className="space-y-2.5">
+                      {protectiveFactors.length > 0 ? protectiveFactors.map((factor: any) => (
+                        <div key={factor.name} className="rounded-lg border border-emerald-200/70 dark:border-emerald-900/50 bg-emerald-50/70 dark:bg-emerald-950/30 p-3 text-sm">
+                          <p className="font-semibold text-[#0F172A] dark:text-emerald-200">{factor.name}</p>
+                          <p className="mt-1 text-xs leading-relaxed text-emerald-900/80 dark:text-emerald-300/90">{factor.description}</p>
+                        </div>
+                      )) : (
+                        <p className="text-sm text-muted-foreground">{t("patientResult.noProtectiveSignals")}</p>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Factor Coefficient Chart */}
+                <div className="bg-card border border-slate-200 dark:border-slate-800 rounded-xl p-4 sm:p-6 shadow-xs overflow-hidden">
+                  <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
+                    <div>
+                      <h4 className="font-bold text-base flex items-center gap-2">
+                        <Activity className="w-4 h-4 text-[#2563EB]" aria-hidden="true" /> {t("patientResult.factorCoefficient")}
+                      </h4>
+                      <div className="mt-1.5 flex flex-wrap items-center gap-4 text-xs text-muted-foreground">
+                        <span className="inline-flex items-center gap-1.5">
+                          <span className="h-2.5 w-2.5 rounded-xs bg-[#ef4444]" aria-hidden="true" />
+                          {t("patientResult.increasesRisk")}
+                        </span>
+                        <span className="inline-flex items-center gap-1.5">
+                          <span className="h-2.5 w-2.5 rounded-xs bg-[#22c55e]" aria-hidden="true" />
+                          {t("patientResult.reducesRisk")}
+                        </span>
                       </div>
-                    )) : (
-                      <p className="text-sm text-muted-foreground">{t("patientResult.noRiskDriving")}</p>
+                    </div>
+                    {whatIfChartData && (
+                      <span className="inline-flex items-center gap-1.5 rounded-full bg-blue-50 dark:bg-blue-950/50 text-[#1D4ED8] dark:text-blue-300 border border-blue-200 dark:border-blue-800 px-3 py-1 text-xs font-semibold">
+                        {t("patientResult.whatIfActive")}
+                      </span>
                     )}
                   </div>
-                </div>
-
-                <div className="rounded-xl border border-border bg-card p-5 shadow-sm">
-                  <h3 className="mb-3 flex items-center gap-2 font-bold">
-                    <CheckCircle2 className="h-5 w-5 text-green-500" />
-                    {t("patientResult.protectiveSignals")}
-                  </h3>
-                  <div className="space-y-3">
-                    {protectiveFactors.length > 0 ? protectiveFactors.map((factor: any) => (
-                      <div key={factor.name} className="rounded-lg bg-green-50 p-3 text-sm text-green-950">
-                        <p className="font-semibold">{factor.name}</p>
-                        <p className="mt-1 text-green-900/80">{factor.description}</p>
-                      </div>
-                    )) : (
-                      <p className="text-sm text-muted-foreground">{t("patientResult.noProtectiveSignals")}</p>
-                    )}
-                  </div>
-                </div>
-              </div>
-
-              {/* Clinician Chart */}
-              <div className="bg-card border border-border rounded-xl p-4 sm:p-6 shadow-sm overflow-hidden">
-                <div className="flex items-center justify-between mb-6">
-                  <h3 className="font-bold text-lg flex items-center gap-2">
-                    <Activity className="w-5 h-5 text-primary" /> {t("patientResult.factorCoefficient")}
-                  </h3>
-                  {whatIfChartData && (
-                    <span className="inline-flex items-center gap-1.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200 px-3 py-1 text-xs font-semibold">
-                      {t("patientResult.whatIfActive")}
-                    </span>
-                  )}
-                </div>
-                <div className="h-56 sm:h-64 w-full overflow-x-auto">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <BarChart data={whatIfChartData ?? chartData} layout="vertical" margin={{ top: 5, right: 30, left: 20, bottom: 5 }}>
-                      <ReferenceLine x={0} stroke="hsl(var(--border))" />
-                      <XAxis type="number" hide />
-                      <YAxis dataKey="name" type="category" width={130} tick={{ fill: 'hsl(var(--muted-foreground))', fontSize: 12 }} />
-                      <Tooltip 
-                        content={({ active, payload }) => {
-                          if (active && payload && payload.length) {
-                            const data = payload[0].payload;
-                            return (
-                              <div className="bg-popover text-popover-foreground border border-border p-3 rounded-lg shadow-xl text-sm max-w-xs">
-                                        <p className="font-bold mb-1">{data.name}</p>
-                                        <p className="text-muted-foreground">{data.description}</p>
-                                        {!data.isWhatIf && <p className="text-muted-foreground mt-2">{data.plainReason}</p>}
-                                        <p className={cn("mt-2 font-semibold", data.impact === 'positive' ? 'text-red-500' : 'text-green-500')}>
-                                          {t("patientResult.impactLabel")}: {data.impact === 'positive' ? t("patientResult.increasesRisk") : t("patientResult.reducesRisk")}
-                                        </p>
-                              </div>
-                            );
-                          }
-                          return null;
-                        }}
-                      />
-                      <Bar dataKey="value" radius={[0, 4, 4, 0]}>
-                        {(whatIfChartData ?? chartData).map((entry: any, index: number) => (
-                          <Cell key={`cell-${index}`} fill={entry.impact === 'positive' ? '#ef4444' : '#22c55e'} />
-                        ))}
-                      </Bar>
-                    </BarChart>
-                  </ResponsiveContainer>
-                </div>
-              </div>
-
-              {/* Longitudinal Risk Tracking Chart */}
-              {timelineData.length > 0 && (
-                <div className="bg-card border border-border rounded-xl p-4 sm:p-6 shadow-sm overflow-hidden">
-                  <div className="flex items-center justify-between mb-6">
-                    <h3 className="font-bold text-lg flex items-center gap-2">
-                      <Calendar className="w-5 h-5 text-primary" /> Longitudinal Patient Risk Tracking
-                    </h3>
-                  </div>
-                  <div className="h-64 sm:h-80 w-full overflow-x-auto">
+                  <div className="h-56 sm:h-64 w-full overflow-x-auto">
                     <ResponsiveContainer width="100%" height="100%">
-                      <LineChart data={timelineData} margin={{ top: 20, right: 30, left: 20, bottom: 5 }}>
-                        <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="hsl(var(--border))" />
-                        <XAxis dataKey="date" tick={{ fill: 'hsl(var(--muted-foreground))', fontSize: 12 }} dy={10} />
-                        <YAxis yAxisId="left" tick={{ fill: 'hsl(var(--muted-foreground))', fontSize: 12 }} label={{ value: 'Risk Score (%)', angle: -90, position: 'insideLeft', style: { fill: 'hsl(var(--muted-foreground))' } }} />
-                        <YAxis yAxisId="right" orientation="right" tick={{ fill: 'hsl(var(--muted-foreground))', fontSize: 12 }} label={{ value: 'HbA1c', angle: 90, position: 'insideRight', style: { fill: 'hsl(var(--muted-foreground))' } }} />
-                        <Tooltip 
-                          content={({ active, payload, label }) => {
+                      <BarChart data={whatIfChartData ?? chartData} layout="vertical" margin={{ top: 8, right: 24, left: 12, bottom: 8 }}>
+                        <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="hsl(var(--border))" />
+                        <ReferenceLine x={0} stroke="hsl(var(--muted-foreground))" strokeOpacity={0.5} />
+                        <XAxis type="number" tick={{ fill: 'hsl(var(--muted-foreground))', fontSize: 11 }} />
+                        <YAxis dataKey="name" type="category" width={125} tick={{ fill: 'hsl(var(--muted-foreground))', fontSize: 12 }} />
+                        <Tooltip
+                          content={({ active, payload }) => {
                             if (active && payload && payload.length) {
                               const data = payload[0].payload;
                               return (
-                                <div className="bg-popover text-popover-foreground border border-border p-3 rounded-lg shadow-xl text-sm max-w-xs z-50">
-                                  <p className="font-bold mb-2 text-primary">{label}</p>
-                                  <p className="font-semibold flex justify-between gap-4">
-                                    <span>Risk Score:</span>
-                                    <span className={getRiskColor(data.riskCategory, data.riskScore !== "N/A")}>
-                                      {data.riskScore !== "N/A" ? `${data.riskScore}%` : "N/A"}
-                                    </span>
+                                <div className="bg-popover text-popover-foreground border border-border p-3 rounded-lg shadow-xl text-sm max-w-xs">
+                                  <p className="font-bold mb-1">{data.name}</p>
+                                  <p className="text-muted-foreground">{data.description}</p>
+                                  {!data.isWhatIf && <p className="text-muted-foreground mt-2">{data.plainReason}</p>}
+                                  <p className={cn("mt-2 font-semibold", data.impact === 'positive' ? 'text-red-500' : 'text-green-500')}>
+                                    {t("patientResult.impactLabel")}: {data.impact === 'positive' ? t("patientResult.increasesRisk") : t("patientResult.reducesRisk")}
                                   </p>
-                                  <p className="font-semibold flex justify-between gap-4 mt-1">
-                                    <span>HbA1c Level:</span>
-                                    <span>{data.hba1cLevel}</span>
-                                  </p>
-                                  {data.hasIntervention && (
-                                    <div className="mt-3 pt-3 border-t border-border">
-                                      <p className="font-bold text-xs uppercase tracking-wider text-muted-foreground mb-1">Interventions / Recommendations</p>
-                                      <ul className="list-disc pl-4 space-y-1 text-xs">
-                                        {data.interventions.map((intervention: string, i: number) => (
-                                          <li key={i}>{intervention}</li>
-                                        ))}
-                                      </ul>
-                                    </div>
-                                  )}
                                 </div>
                               );
                             }
                             return null;
                           }}
                         />
-                        <Legend wrapperStyle={{ paddingTop: '20px' }} />
-                        <Line 
-                          yAxisId="left" 
-                          type="monotone" 
-                          dataKey="riskScore" 
-                          name="Risk Score" 
-                          stroke="#3b82f6" 
-                          strokeWidth={3}
-                          activeDot={{ r: 8 }}
-                          dot={(props: any) => {
-                            const { cx, cy, payload } = props;
-                            if (payload.hasIntervention) {
-                              return (
-                                <svg x={cx - 6} y={cy - 6} width={12} height={12} fill="#ef4444" viewBox="0 0 24 24">
-                                  <circle cx="12" cy="12" r="10" />
-                                </svg>
-                              );
-                            }
-                            return <circle cx={cx} cy={cy} r={4} fill="#3b82f6" />;
-                          }}
-                        />
-                        <Line 
-                          yAxisId="right" 
-                          type="monotone" 
-                          dataKey="hba1cLevel" 
-                          name="HbA1c" 
-                          stroke="#8b5cf6" 
-                          strokeDasharray="5 5" 
-                          strokeWidth={2}
-                          dot={{ r: 3, fill: '#8b5cf6' }}
-                        />
-                      </LineChart>
+                        <Bar dataKey="value" radius={[0, 4, 4, 0]}>
+                          {(whatIfChartData ?? chartData).map((entry: any, index: number) => (
+                            <Cell key={`cell-${index}`} fill={entry.impact === 'positive' ? '#ef4444' : '#22c55e'} />
+                          ))}
+                        </Bar>
+                      </BarChart>
                     </ResponsiveContainer>
                   </div>
                 </div>
-              )}
 
-              <ExplainabilityPanel
-                factors={factorBreakdown}
-                increasedRiskFactors={increasedRiskFactors}
-                reducedRiskFactors={reducedRiskFactors}
-              />
+                <ExplainabilityPanel
+                  factors={factorBreakdown}
+                  increasedRiskFactors={increasedRiskFactors}
+                  reducedRiskFactors={reducedRiskFactors}
+                />
+              </section>
 
-              <div className="mt-8">
-                <CollaborativeNotes assessmentId={assessment.id} />
-              </div>
+              {/* 3. RISK SIMULATOR */}
+              <section id="section-simulator" aria-label="What-If Risk Simulator" className="scroll-mt-28 md:scroll-mt-16">
+                <WhatIfRiskSimulator assessment={assessment} onComparisonFactors={setWhatIfFactors} />
+              </section>
 
-              <BiomarkerAlerts alerts={(assessment as any).biomarkerAlerts ?? (assessment as any).alerts ?? undefined} />
-
-              <div className="rounded-xl border border-border bg-muted/30 p-5">
-                <h3 className="mb-4 font-bold">{t("patientResult.suggestedFollowUp")}</h3>
-                <div className="grid gap-3 md:grid-cols-3">
-                  {clinicianActions.map((action) => (
-                    <div key={action} className="rounded-lg border border-border bg-card p-4 text-sm leading-6 text-muted-foreground">
-                      {action}
+              {/* 4. TRENDS */}
+              <section id="section-trends" aria-labelledby="heading-trends" className="scroll-mt-28 md:scroll-mt-16">
+                <div className="bg-card border border-slate-200 dark:border-slate-800 rounded-xl p-5 sm:p-6 shadow-xs overflow-hidden">
+                  <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
+                    <div>
+                      <h3 id="heading-trends" className="font-bold text-lg flex items-center gap-2 text-[#0F172A] dark:text-slate-100">
+                        <Calendar className="w-5 h-5 text-[#2563EB]" aria-hidden="true" /> Longitudinal Patient Risk Tracking
+                      </h3>
+                      <p className="text-xs text-[#64748B] dark:text-slate-400 mt-0.5">
+                        Tracks recorded risk scores and HbA1c across timestamped assessments for this patient.
+                      </p>
                     </div>
-                  ))}
-                </div>
-              </div>
-              <div className="mt-4">
-                <Recommendations recommendations={assessment.recommendations} audience="clinician" />
-              </div>
+                    <span className="rounded-full border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 px-3 py-1 text-xs font-semibold text-[#64748B] dark:text-slate-300 tabular-nums">
+                      {timelineData.length} {timelineData.length === 1 ? "record" : "records"}
+                    </span>
+                  </div>
 
-              <ClinicalCopilot assessment={assessment} />
-
-              <div className="mt-6">
-                <div className="flex items-center justify-between mb-3">
-                  <h3 className="font-bold text-lg flex items-center gap-2">
-                    <FileText className="w-5 h-5 text-primary" />
-                    {t("patientResult.yourHealthAssessment")}
-                  </h3>
-                  {!isEditingNote && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setEditNoteText(assessment.clinicalNote ?? "");
-                        setIsEditingNote(true);
-                      }}
-                      className="inline-flex items-center gap-1.5 text-sm font-medium text-primary hover:text-primary/80 transition-colors"
+                  {timelineData.length < 2 ? (
+                    <div
+                      role="status"
+                      className="rounded-xl border border-dashed border-slate-300 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/30 p-6 text-center space-y-3"
                     >
-                      <Pencil className="w-4 h-4" />
-                      {assessment.clinicalNote ? t("patientResult.editNote") || "Edit" : t("patientResult.addNote") || "Add Note"}
-                    </button>
+                      {timelineData.length === 1 && (
+                        <div className="inline-flex flex-wrap items-center justify-center gap-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-card px-4 py-2 text-xs font-medium text-foreground">
+                          <span>Recorded point: <strong>{timelineData[0].date}</strong></span>
+                          <span>Risk: <strong>{timelineData[0].riskScore !== "N/A" ? `${timelineData[0].riskScore}%` : "N/A"}</strong></span>
+                          <span>HbA1c: <strong>{timelineData[0].hba1cLevel}%</strong></span>
+                        </div>
+                      )}
+                      <p className="text-sm font-medium text-[#64748B] dark:text-slate-300">
+                        Additional assessments are needed to display meaningful risk trends.
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="h-64 sm:h-80 w-full overflow-x-auto">
+                      <ResponsiveContainer width="100%" height="100%">
+                        <LineChart data={timelineData} margin={{ top: 16, right: 24, left: 12, bottom: 8 }}>
+                          <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="hsl(var(--border))" />
+                          <XAxis dataKey="date" tick={{ fill: 'hsl(var(--muted-foreground))', fontSize: 12 }} dy={8} />
+                          <YAxis
+                            yAxisId="left"
+                            domain={[0, 100]}
+                            tick={{ fill: 'hsl(var(--muted-foreground))', fontSize: 12 }}
+                            label={{ value: 'Risk Score (%)', angle: -90, position: 'insideLeft', style: { fill: 'hsl(var(--muted-foreground))', fontSize: 11 } }}
+                          />
+                          <YAxis
+                            yAxisId="right"
+                            orientation="right"
+                            tick={{ fill: 'hsl(var(--muted-foreground))', fontSize: 12 }}
+                            label={{ value: 'HbA1c (%)', angle: 90, position: 'insideRight', style: { fill: 'hsl(var(--muted-foreground))', fontSize: 11 } }}
+                          />
+                          <Tooltip
+                            content={({ active, payload, label }) => {
+                              if (active && payload && payload.length) {
+                                const data = payload[0].payload;
+                                return (
+                                  <div className="bg-popover text-popover-foreground border border-border p-3 rounded-lg shadow-xl text-sm max-w-xs z-50">
+                                    <p className="font-bold mb-2 text-primary">{label}</p>
+                                    <p className="font-semibold flex justify-between gap-4">
+                                      <span>Risk Score:</span>
+                                      <span className={getRiskColor(data.riskCategory, data.riskScore !== "N/A")}>
+                                        {data.riskScore !== "N/A" ? `${data.riskScore}%` : "N/A"}
+                                      </span>
+                                    </p>
+                                    <p className="font-semibold flex justify-between gap-4 mt-1">
+                                      <span>HbA1c Level:</span>
+                                      <span>{data.hba1cLevel}%</span>
+                                    </p>
+                                    {data.hasIntervention && (
+                                      <div className="mt-3 pt-3 border-t border-border">
+                                        <p className="font-bold text-xs uppercase tracking-wider text-muted-foreground mb-1">Interventions / Recommendations</p>
+                                        <ul className="list-disc pl-4 space-y-1 text-xs">
+                                          {data.interventions.map((intervention: string, i: number) => (
+                                            <li key={i}>{intervention}</li>
+                                          ))}
+                                        </ul>
+                                      </div>
+                                    )}
+                                  </div>
+                                );
+                              }
+                              return null;
+                            }}
+                          />
+                          <Legend wrapperStyle={{ paddingTop: '16px' }} />
+                          <Line
+                            yAxisId="left"
+                            type="monotone"
+                            dataKey="riskScore"
+                            name="Risk Score (%)"
+                            stroke="#2563EB"
+                            strokeWidth={2.5}
+                            activeDot={{ r: 7 }}
+                            dot={(props: any) => {
+                              const { cx, cy, payload } = props;
+                              if (payload.hasIntervention) {
+                                return (
+                                  <svg x={cx - 6} y={cy - 6} width={12} height={12} fill="#ef4444" viewBox="0 0 24 24">
+                                    <circle cx="12" cy="12" r="10" />
+                                  </svg>
+                                );
+                              }
+                              return <circle cx={cx} cy={cy} r={4} fill="#2563EB" />;
+                            }}
+                          />
+                          <Line
+                            yAxisId="right"
+                            type="monotone"
+                            dataKey="hba1cLevel"
+                            name="HbA1c (%)"
+                            stroke="#D97706"
+                            strokeDasharray="5 5"
+                            strokeWidth={2}
+                            dot={{ r: 3, fill: '#D97706' }}
+                          />
+                        </LineChart>
+                      </ResponsiveContainer>
+                    </div>
                   )}
                 </div>
+              </section>
 
-                {isEditingNote ? (
-                  <div className="space-y-3">
-                    <Textarea
-                      value={editNoteText}
-                      onChange={(e) => setEditNoteText(e.target.value)}
-                      placeholder="Enter clinical notes..."
-                      className="min-h-[120px] font-mono text-sm"
-                    />
-                    <div className="flex gap-2 justify-end">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setIsEditingNote(false);
-                          setEditNoteText("");
-                        }}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium rounded-md border border-border hover:bg-muted transition-colors"
-                      >
-                        <X className="w-4 h-4" />
-                        Cancel
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          updateNoteMutation.mutate(
-                            { id: assessment.id!, clinicalNote: editNoteText },
-                            { onSuccess: () => setIsEditingNote(false) }
-                          );
-                        }}
-                        disabled={updateNoteMutation.isPending}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium rounded-md bg-primary text-primary-foreground hover:bg-primary/90 transition-colors disabled:opacity-50"
-                      >
-                        {updateNoteMutation.isPending ? (
-                          <Loader2 className="w-4 h-4 animate-spin" />
-                        ) : (
-                          <Save className="w-4 h-4" />
-                        )}
-                        Save
-                      </button>
-                    </div>
-                  </div>
-                ) : assessment.clinicalNote && assessment.explainableInsights ? (
-                  <ClinicalNoteViewer
-                    noteText={assessment.clinicalNote}
-                    insights={assessment.explainableInsights as any}
-                  />
-                ) : assessment.clinicalNote ? (
-                  <div className="rounded-xl border border-border bg-muted/30 p-4">
-                    <p className="whitespace-pre-wrap leading-relaxed text-sm">{assessment.clinicalNote}</p>
-                  </div>
-                ) : (
-                  <p className="text-sm text-muted-foreground italic">
-                    {t("patientResult.noClinicalNotes") || "No clinical notes recorded for this assessment."}
+              {/* 5. RECOMMENDATIONS */}
+              <section id="section-recommendations" aria-labelledby="heading-recommendations" className="scroll-mt-28 md:scroll-mt-16 space-y-4">
+                <div>
+                  <h3 id="heading-recommendations" className="text-lg sm:text-xl font-bold text-[#0F172A] dark:text-slate-100">
+                    {t("patientResult.suggestedFollowUp")}
+                  </h3>
+                  <p className="text-sm text-[#64748B] dark:text-slate-400">
+                    Grouped considerations for diagnostic testing, lifestyle adjustments, follow-up cadence, and prevention planning.
                   </p>
-                )}
-              </div>
+                </div>
+
+                <GroupedRecommendations
+                  recommendations={assessment.recommendations}
+                  clinicianActions={clinicianActions}
+                  audience="clinician"
+                />
+
+                <ClinicalCopilot assessment={assessment} />
+              </section>
+
+              {/* 6. NOTES */}
+              <section id="section-notes" aria-labelledby="heading-notes" className="scroll-mt-28 md:scroll-mt-16 space-y-5">
+                <div className="grid gap-6 lg:grid-cols-2 lg:items-start">
+                  <CollaborativeNotes assessmentId={assessment.id} />
+
+                  <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-card p-5 shadow-xs">
+                    <div className="flex items-center justify-between gap-3 mb-4 border-b border-slate-200/80 dark:border-slate-800 pb-3">
+                      <h3 id="heading-notes" className="font-bold text-base flex items-center gap-2 text-[#0F172A] dark:text-slate-100">
+                        <FileText className="w-4 h-4 text-[#2563EB]" aria-hidden="true" />
+                        Clinical Assessment Note
+                      </h3>
+                      {!isEditingNote && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditNoteText(assessment.clinicalNote ?? "");
+                            setIsEditingNote(true);
+                          }}
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-background px-3 py-1.5 text-xs font-semibold text-[#2563EB] dark:text-blue-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                        >
+                          <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
+                          {assessment.clinicalNote ? t("patientResult.editNote") || "Edit" : t("patientResult.addNote") || "Add Note"}
+                        </button>
+                      )}
+                    </div>
+
+                    {isEditingNote ? (
+                      <div className="space-y-3">
+                        <label htmlFor="clinical-assessment-note" className="sr-only">
+                          Clinical note
+                        </label>
+                        <Textarea
+                          id="clinical-assessment-note"
+                          value={editNoteText}
+                          onChange={(e) => setEditNoteText(e.target.value)}
+                          placeholder="Enter clinical observations, follow-up plans, or context..."
+                          className="min-h-[140px] text-sm"
+                        />
+                        <div className="flex gap-2 justify-end">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setIsEditingNote(false);
+                              setEditNoteText("");
+                            }}
+                            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg border border-border hover:bg-muted transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                          >
+                            <X className="w-3.5 h-3.5" aria-hidden="true" />
+                            Cancel
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              updateNoteMutation.mutate(
+                                { id: assessment.id!, clinicalNote: editNoteText },
+                                { onSuccess: () => setIsEditingNote(false) }
+                              );
+                            }}
+                            disabled={updateNoteMutation.isPending}
+                            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg bg-[#2563EB] text-white hover:bg-[#1D4ED8] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-50"
+                          >
+                            {updateNoteMutation.isPending ? (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                            ) : (
+                              <Save className="w-3.5 h-3.5" aria-hidden="true" />
+                            )}
+                            Save Note
+                          </button>
+                        </div>
+                      </div>
+                    ) : assessment.clinicalNote && assessment.explainableInsights ? (
+                      <ClinicalNoteViewer
+                        noteText={assessment.clinicalNote}
+                        insights={assessment.explainableInsights as any}
+                      />
+                    ) : assessment.clinicalNote ? (
+                      <div className="rounded-xl border border-slate-200/80 dark:border-slate-800 bg-muted/30 p-4">
+                        <p className="whitespace-pre-wrap leading-relaxed text-sm">{assessment.clinicalNote}</p>
+                      </div>
+                    ) : (
+                      <div className="rounded-xl border border-dashed border-slate-200 dark:border-slate-800 p-6 text-center space-y-3">
+                        <p className="text-sm text-muted-foreground">
+                          {t("patientResult.noClinicalNotes") || "No clinical notes recorded for this assessment."}
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditNoteText("");
+                            setIsEditingNote(true);
+                          }}
+                          className="inline-flex items-center gap-1.5 rounded-lg bg-[#2563EB] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1D4ED8] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                        >
+                          <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
+                          {t("patientResult.addNote") || "Add Note"}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </section>
             </motion.div>
           )}
         </AnimatePresence>

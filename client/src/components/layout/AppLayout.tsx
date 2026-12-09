@@ -97,15 +97,51 @@ export function AppLayout({ children }: AppLayoutProps) {
     }
   };
 
-  const navItems = [
-    { href: "/dashboard", label: t("nav.newAssessment"), icon: Activity },
-    { href: "/history", label: t("nav.patientHistory"), icon: ClipboardList },
-    { href: "/analytics", label: t("nav.providerAnalytics"), icon: PieChart },
-    { href: "/import", label: t("nav.bulkImport"), icon: UploadCloud },
-    { href: "/progress", label: t("nav.progressTracking"), icon: TrendingUp },
-    { href: "/counterfactual-analysis", label: "Counterfactual Analysis", icon: GitCompare },
-    { href: "/settings", label: "Settings", icon: SettingsIcon },
+  const navGroups = [
+    {
+      label: "Workspace",
+      items: [
+        { href: "/dashboard", label: t("nav.newAssessment"), icon: Activity },
+      ],
+    },
+    {
+      label: "Patients",
+      items: [
+        { href: "/history", label: t("nav.patientHistory"), icon: ClipboardList },
+        { href: "/progress", label: t("nav.progressTracking"), icon: TrendingUp },
+      ],
+    },
+    {
+      label: "Intelligence",
+      items: [
+        { href: "/analytics", label: t("nav.providerAnalytics"), icon: PieChart },
+        { href: "/counterfactual-analysis", label: "Counterfactual Analysis", icon: GitCompare },
+      ],
+    },
+    {
+      label: "Data Management",
+      items: [
+        { href: "/import", label: t("nav.bulkImport"), icon: UploadCloud },
+      ],
+    },
+    {
+      label: "Preferences",
+      items: [
+        { href: "/settings", label: "Settings", icon: SettingsIcon },
+      ],
+    },
   ];
+
+  useEffect(() => {
+    if (!isMobileNavOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setIsMobileNavOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [isMobileNavOpen]);
 
   if (checking) {
     return (
@@ -133,95 +169,161 @@ export function AppLayout({ children }: AppLayoutProps) {
   }
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] dark:bg-gray-950 flex flex-col md:flex-row transition-colors duration-300">
+    <div className="min-h-screen bg-[#F8FAFC] dark:bg-slate-950 text-[#0F172A] dark:text-slate-100 flex flex-col md:flex-row transition-colors duration-200">
+      {/* Mobile Header Bar */}
+      <header className="print:hidden sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 px-4 py-3 backdrop-blur-md md:hidden">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <button
+            type="button"
+            className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+            aria-label={isMobileNavOpen ? t("nav.closeMenu") : t("nav.openMenu")}
+            aria-expanded={isMobileNavOpen}
+            aria-controls="primary-navigation"
+            onClick={() => setIsMobileNavOpen((open) => !open)}
+          >
+            {isMobileNavOpen ? <X aria-hidden="true" className="h-5 w-5" /> : <Menu aria-hidden="true" className="h-5 w-5" />}
+          </button>
+          <Link
+            href="/dashboard"
+            className="flex items-center gap-2.5 min-w-0 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+          >
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#2563EB] text-white shadow-sm">
+              <HeartPulse className="h-4 w-4" aria-hidden="true" />
+            </span>
+            <span className="truncate text-sm font-bold text-[#0F172A] dark:text-slate-100">
+              {t("app.title")}
+            </span>
+          </Link>
+        </div>
+        <div className="flex items-center gap-1.5 shrink-0">
+          <LanguageSwitcher variant="minimal" />
+          <ThemeToggle />
+        </div>
+      </header>
+
+      {/* Mobile Drawer Backdrop */}
+      {isMobileNavOpen && (
+        <div
+          aria-hidden="true"
+          className="fixed inset-0 z-40 bg-slate-950/40 backdrop-blur-[1px] md:hidden"
+          onClick={() => setIsMobileNavOpen(false)}
+        />
+      )}
+
       {/* Sidebar */}
-      <aside className="print:hidden w-full md:w-64 lg:w-72 bg-white dark:bg-gray-900 border-r border-slate-100 dark:border-gray-800 flex shrink-0 md:h-screen md:sticky top-0 z-10 shadow-sm shadow-slate-900/[0.02] dark:shadow-gray-950/50 transition-colors duration-300">
-        <div className="flex h-full w-full flex-col justify-between">
+      <aside
+        aria-label="Sidebar navigation"
+        className={cn(
+          "print:hidden fixed inset-y-0 left-0 z-50 w-72 md:w-64 lg:w-68 bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 flex shrink-0 md:sticky md:top-0 md:h-screen md:translate-x-0 transition-transform duration-200 ease-out",
+          isMobileNavOpen ? "translate-x-0 shadow-2xl" : "-translate-x-full"
+        )}
+      >
+        <div className="flex h-full w-full flex-col justify-between overflow-y-auto">
           <div>
-            <div className="px-5 py-5 border-b border-slate-100 dark:border-gray-800 space-y-3">
-              <div className="flex items-center gap-3">
+            <div className="px-4 py-4 border-b border-slate-200/80 dark:border-slate-800 space-y-3">
+              <div className="flex items-center justify-between gap-2.5">
                 <Link
                   href="/dashboard"
-                  className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-blue-600 text-white shadow-lg shadow-blue-500/15 hover:opacity-95 transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                  onClick={() => setIsMobileNavOpen(false)}
+                  className="flex items-center gap-2.5 min-w-0 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
                   aria-label={t("auth.dashboardAria")}
                   title={t("auth.dashboardAria")}
                 >
-                  <HeartPulse className="w-5 h-5" />
-                  <span className="absolute -right-0.5 -top-0.5 h-3 w-3 rounded-full border-2 border-white dark:border-gray-900 bg-emerald-400" />
+                  <div className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#2563EB] text-white shadow-sm">
+                    <HeartPulse className="w-4.5 h-4.5" aria-hidden="true" />
+                    <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full border-2 border-white dark:border-slate-900 bg-emerald-400" />
+                  </div>
+                  <div className="min-w-0">
+                    <h1 className="text-sm font-bold leading-tight text-[#0F172A] dark:text-slate-100 truncate">{t("app.title")}</h1>
+                    <p className="text-[11px] text-[#64748B] dark:text-slate-400 font-medium truncate">{t("app.subtitle")}</p>
+                  </div>
                 </Link>
-                <div className="flex-1 min-w-0">
-                  <h1 className="text-base lg:text-lg font-black leading-tight text-[#1E293B] dark:text-gray-100 whitespace-nowrap">{t("app.title")}</h1>
-                  <p className="text-xs text-slate-500 dark:text-slate-400 font-semibold truncate">{t("app.subtitle")}</p>
-                </div>
                 <button
                   type="button"
-                  className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-border text-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:hidden"
-                  aria-label={isMobileNavOpen ? t("nav.closeMenu") : t("nav.openMenu")}
-                  aria-expanded={isMobileNavOpen}
-                  aria-controls="primary-navigation"
-                  onClick={() => setIsMobileNavOpen((open) => !open)}
+                  onClick={() => setIsMobileNavOpen(false)}
+                  aria-label={t("nav.closeMenu")}
+                  className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 md:hidden"
                 >
-                  {isMobileNavOpen ? <X aria-hidden="true" className="h-5 w-5" /> : <Menu aria-hidden="true" className="h-5 w-5" />}
+                  <X className="h-4 w-4" aria-hidden="true" />
                 </button>
               </div>
-              <div className="flex items-center justify-end gap-2">
-                <LanguageSwitcher variant="minimal" />
-                <ThemeToggle />
+              <div className="hidden md:flex items-center justify-between gap-2 pt-0.5">
+                <span className="text-[11px] font-medium text-slate-400 dark:text-slate-500 uppercase tracking-wider">
+                  Display
+                </span>
+                <div className="flex items-center gap-1.5">
+                  <LanguageSwitcher variant="minimal" />
+                  <ThemeToggle />
+                </div>
               </div>
             </div>
 
-            <nav id="primary-navigation" className={cn("p-4 space-y-2 overflow-y-auto md:block", isMobileNavOpen ? "block" : "hidden")}>
-              {navItems.map((item) => {
-                const isActive = location === item.href;
-                const Icon = item.icon;
-                return (
-                  <Link
-                    key={item.href}
-                    href={item.href}
-                    onClick={() => setIsMobileNavOpen(false)}
-                    className={cn(
-                      "flex items-center gap-3 px-4 py-3 rounded-xl transition-all duration-200 font-bold relative",
-                      isActive
-                        ? "bg-blue-50 dark:bg-blue-950 text-blue-700 dark:text-blue-400 shadow-md shadow-blue-500/10 dark:shadow-blue-400/10"
-                        : "text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-gray-800 hover:text-[#1E293B] dark:hover:text-gray-200"
-                    )}
-                  >
-                    {isActive && (
-                      <span className="absolute left-0 top-1/2 -translate-y-1/2 h-8 w-1 rounded-r-full bg-blue-600 dark:bg-blue-500" />
-                    )}
-                    <Icon className="w-5 h-5" />
-                    {item.label}
-                  </Link>
-                );
-              })}
+            <nav id="primary-navigation" aria-label="Main navigation" className="p-3 space-y-5">
+              {navGroups.map((group) => (
+                <div key={group.label}>
+                  <p className="px-3 mb-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-400 dark:text-slate-500">
+                    {group.label}
+                  </p>
+                  <div className="space-y-1">
+                    {group.items.map((item) => {
+                      const isActive = location === item.href;
+                      const Icon = item.icon;
+                      return (
+                        <Link
+                          key={item.href}
+                          href={item.href}
+                          aria-current={isActive ? "page" : undefined}
+                          onClick={() => setIsMobileNavOpen(false)}
+                          className={cn(
+                            "group relative flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm transition-colors min-h-[40px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500",
+                            isActive
+                              ? "bg-blue-50/90 dark:bg-blue-950/60 text-[#1D4ED8] dark:text-blue-300 font-semibold border border-blue-200/70 dark:border-blue-800/60"
+                              : "font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-100/80 dark:hover:bg-slate-800/70 hover:text-[#0F172A] dark:hover:text-slate-100 border border-transparent"
+                          )}
+                        >
+                          {isActive && (
+                            <span
+                              aria-hidden="true"
+                              className="absolute left-0 top-1.5 bottom-1.5 w-0.5 rounded-r bg-[#2563EB] dark:bg-blue-400"
+                            />
+                          )}
+                          <Icon className={cn("w-4 h-4 shrink-0", isActive ? "text-[#2563EB] dark:text-blue-400" : "text-slate-400 dark:text-slate-500 group-hover:text-slate-600 dark:group-hover:text-slate-300")} aria-hidden="true" />
+                          <span className="truncate">{item.label}</span>
+                        </Link>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
             </nav>
           </div>
-          <div className={cn("m-4 border-t border-slate-100 dark:border-gray-800 pt-4 space-y-3 md:block", isMobileNavOpen ? "block" : "hidden")}>
-            <div className="flex items-center gap-3 rounded-2xl bg-slate-50 dark:bg-gray-800 p-3">
-              <div className="w-10 h-10 rounded-full bg-gradient-to-br from-blue-100 to-blue-200 dark:from-blue-900 dark:to-blue-800 flex items-center justify-center text-blue-800 dark:text-blue-300 font-black text-sm border-2 border-white dark:border-gray-700 shadow-md ring-2 ring-blue-50 dark:ring-blue-900/50">
-                <User className="w-5 h-5 opacity-80" />
+
+          <div className="p-3 border-t border-slate-200/80 dark:border-slate-800 space-y-2.5 bg-slate-50/60 dark:bg-slate-900/80">
+            <div className="flex items-center gap-3 rounded-xl border border-slate-200/70 dark:border-slate-800 bg-white dark:bg-slate-950/50 p-2.5">
+              <div className="w-9 h-9 rounded-full bg-blue-50 dark:bg-blue-950/80 flex items-center justify-center text-[#2563EB] dark:text-blue-400 shrink-0 border border-blue-200/60 dark:border-blue-800">
+                <User className="w-4 h-4" aria-hidden="true" />
               </div>
               <div className="flex min-w-0 flex-col">
-                <span className="text-sm font-black text-[#1E293B] dark:text-gray-100 leading-tight truncate">{user?.name || t("user.defaultName")}</span>
-                <span className="text-xs text-slate-500 dark:text-slate-400 font-semibold truncate">{user?.email || t("user.defaultEmail")}</span>
+                <span className="text-sm font-semibold text-[#0F172A] dark:text-slate-100 leading-tight truncate">{user?.name || t("user.defaultName")}</span>
+                <span className="text-xs text-[#64748B] dark:text-slate-400 truncate">{user?.email || t("user.defaultEmail")}</span>
               </div>
             </div>
             <button
               type="button"
               onClick={handleSignOut}
               disabled={isSigningOut}
-              className="mt-3 w-full flex items-center justify-center gap-2 px-4 py-2 text-xs font-bold text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30 rounded-xl transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed"
+              className="w-full flex items-center justify-center gap-2 px-3 py-2 min-h-[38px] text-xs font-semibold text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 rounded-lg border border-transparent hover:border-red-200/60 dark:hover:border-red-900/50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 disabled:opacity-50 disabled:cursor-not-allowed"
               aria-label={t("auth.signOutAria")}
               title={t("nav.signOut")}
             >
               {isSigningOut ? (
-                <MedicalLoader type="cross" size="sm" className="w-4 h-4 mr-2" aria-hidden="true" />
+                <MedicalLoader type="cross" size="sm" className="w-4 h-4" aria-hidden="true" />
               ) : (
-                <LogOut className="w-4 h-4 mr-2" aria-hidden="true" />
+                <LogOut className="w-4 h-4" aria-hidden="true" />
               )}
               {isSigningOut ? t("nav.signingOut") : t("nav.signOut")}
             </button>
-            <p className="text-center text-[10px] text-slate-400 dark:text-slate-500 font-semibold">
+            <p className="text-center text-[10px] text-slate-400 dark:text-slate-500 font-medium px-1">
               {t("auth.securityNotice")}
             </p>
           </div>
@@ -229,8 +331,8 @@ export function AppLayout({ children }: AppLayoutProps) {
       </aside>
 
       {/* Main Content */}
-      <main className="flex-1 min-w-0 overflow-y-auto transition-colors duration-300">
-        <div className="mx-auto w-full max-w-screen-2xl p-4 md:p-8 lg:p-10">
+      <main className="flex-1 min-w-0 transition-colors duration-200">
+        <div className="mx-auto w-full max-w-screen-2xl px-4 py-5 sm:px-6 md:px-8 lg:py-8">
           {children}
         </div>
       </main>
