@@ -1,138 +1,135 @@
 import React from "react";
-import { motion } from "framer-motion";
-import { ArrowRight, ChevronDown, LineChart } from "lucide-react";
-import {
-  AnimasterAmbientGlow,
-  AnimasterBlurReveal,
-  VengeanceRadialGlowButton,
-} from "@/components/premium";
+import { ArrowDown, ArrowRight, BarChart3 } from "lucide-react";
+import { formatRiskScore } from "@/components/landing/ScrollEffects";
 
-const fadeUp = {
-  hidden: { opacity: 0, y: 18 },
-  visible: { opacity: 1, y: 0 },
-};
+const SAMPLE_SCORE = 42;
 
-function DashboardPreview() {
+const SAMPLE_DRIVERS = [
+  { label: "HbA1c (6.1%)", weight: 0.72, tag: "Elevated" },
+  { label: "BMI (29.4 kg/m²)", weight: 0.56, tag: "Above baseline" },
+  { label: "Blood glucose (128 mg/dL)", weight: 0.48, tag: "Borderline" },
+  { label: "Hypertension (Yes)", weight: 0.34, tag: "Flagged" },
+];
+
+export function DashboardPreview({
+  score = SAMPLE_SCORE,
+}: {
+  score?: number | null;
+}) {
+  const formattedScore = formatRiskScore(score);
+  const hasValidScore = formattedScore !== "N/A";
+  const barWidthPercent = hasValidScore
+    ? Math.max(0, Math.min(100, Math.round(score as number)))
+    : 0;
+
   return (
     <div className="relative mx-auto max-w-xl">
-      <div className="rounded-[2rem] bg-white/80 dark:bg-slate-900/80 p-3 shadow-[0_20px_50px_rgba(0,0,0,0.3)] shadow-blue-950/10 ring-1 ring-white/80 dark:ring-slate-800 backdrop-blur-md">
+      <div className="rounded-[2rem] bg-white/85 dark:bg-slate-900/85 p-3 shadow-xl shadow-blue-950/10 ring-1 ring-slate-200/80 dark:ring-slate-800 backdrop-blur-md">
         <div className="overflow-hidden rounded-[1.5rem] bg-slate-950 text-white">
-          <div className="flex items-center justify-between border-b border-white/10 px-5 py-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 px-5 py-4">
             <div>
               <p className="text-sm font-semibold text-white">
                 Patient Risk Console
               </p>
               <p className="text-xs text-slate-400">
-                Preventive cardiometabolic assessment
+                Illustrative example, not real data
               </p>
             </div>
-            <div className="rounded-full bg-emerald-400/15 px-3 py-1 text-xs font-bold text-emerald-300">
-              Live
+            <div className="rounded-full bg-blue-500/15 px-3 py-1 text-xs font-bold text-blue-300">
+              Sample Output
             </div>
           </div>
 
-          <div className="grid gap-4 p-5 md:grid-cols-[0.9fr_1.1fr]">
-            <div className="rounded-2xl bg-white dark:bg-slate-950 p-4 text-slate-900 dark:text-slate-100">
+          <div className="grid gap-4 p-5 md:grid-cols-[0.95fr_1.05fr]">
+            <div className="rounded-2xl bg-white dark:bg-slate-900 p-4 text-slate-900 dark:text-slate-100">
               <div className="mb-4 flex items-center justify-between">
                 <span className="text-sm font-bold text-slate-700 dark:text-slate-300">
                   Risk Score
                 </span>
-                <span className="rounded-full bg-amber-100 dark:bg-amber-900/40 px-2.5 py-1 text-xs font-bold text-amber-700 dark:text-amber-300">
-                  Moderate
+                <span className="rounded-full bg-amber-100 dark:bg-amber-900/50 px-2.5 py-1 text-xs font-bold text-amber-800 dark:text-amber-300">
+                  {hasValidScore ? "Moderate" : "Unavailable"}
                 </span>
               </div>
+
               <div className="flex items-end gap-2">
-                <span className="text-5xl font-black tracking-tight text-[#1E293B] dark:text-slate-100">
-                  42
+                <span className="text-5xl font-black tracking-tight tabular-nums text-[#1E293B] dark:text-slate-100">
+                  {formattedScore}
                 </span>
-                <span className="pb-2 text-sm font-bold text-slate-500 dark:text-slate-400">
-                  /100
-                </span>
-              </div>
-              <div className="mt-5 h-2 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
-                <div className="h-full w-[42%] rounded-full bg-[#2563EB]" />
-              </div>
-              <div className="mt-5 space-y-3">
-                {["HbA1c elevation", "BMI trend", "Blood pressure"].map(
-                  (factor, index) => (
-                    <div
-                      key={factor}
-                      className="flex items-center justify-between text-sm"
-                    >
-                      <span className="font-medium text-slate-600 dark:text-slate-400">
-                        {factor}
-                      </span>
-                      <span className="font-bold text-[#2563EB] dark:text-blue-400">
-                        +{index + 7}%
-                      </span>
-                    </div>
-                  )
+                {hasValidScore && (
+                  <span className="pb-2 text-sm font-bold text-slate-500 dark:text-slate-400">
+                    /100
+                  </span>
                 )}
+              </div>
+
+              <div className="mt-5 h-2 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+                <div
+                  style={{ width: `${barWidthPercent}%` }}
+                  className="h-full rounded-full bg-[#2563EB]"
+                />
+              </div>
+
+              <div className="mt-5 space-y-2.5">
+                {[
+                  ["HbA1c level", "6.1 %"],
+                  ["BMI", "29.4 kg/m²"],
+                  ["Blood glucose", "128 mg/dL"],
+                ].map(([factor, val]) => (
+                  <div
+                    key={factor}
+                    className="flex items-center justify-between text-sm"
+                  >
+                    <span className="font-medium text-slate-600 dark:text-slate-400">
+                      {factor}
+                    </span>
+                    <span className="font-bold tabular-nums text-[#2563EB] dark:text-blue-400">
+                      {val}
+                    </span>
+                  </div>
+                ))}
               </div>
             </div>
 
-            <div className="rounded-2xl bg-white/10 dark:bg-slate-950/50 border border-transparent dark:border-slate-850/50 p-4">
-              <div className="mb-5 flex items-center justify-between">
-                <div>
-                  <p className="text-sm font-bold text-white">6 Month Trend</p>
-                  <p className="text-xs text-slate-400">
-                    Dynamic patient history
-                  </p>
+            <div className="rounded-2xl border border-white/10 bg-white/5 p-4 flex flex-col justify-between">
+              <div>
+                <div className="mb-4 flex items-center justify-between">
+                  <div>
+                    <p className="text-sm font-bold text-white">
+                      Illustrative Feature Profile
+                    </p>
+                    <p className="text-xs text-slate-400">
+                      Logistic regression drivers (example)
+                    </p>
+                  </div>
+                  <BarChart3
+                    className="h-5 w-5 text-blue-300"
+                    aria-hidden="true"
+                  />
                 </div>
-                <LineChart
-                  className="h-5 w-5 text-blue-300"
-                  aria-hidden="true"
-                />
+
+                <div className="space-y-3">
+                  {SAMPLE_DRIVERS.map((driver) => (
+                    <div key={driver.label}>
+                      <div className="mb-1 flex items-center justify-between text-xs">
+                        <span className="font-medium text-slate-200">
+                          {driver.label}
+                        </span>
+                        <span className="text-slate-400">{driver.tag}</span>
+                      </div>
+                      <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/10">
+                        <div
+                          style={{ width: `${Math.round(driver.weight * 100)}%` }}
+                          className="h-full rounded-full bg-blue-500"
+                        />
+                      </div>
+                    </div>
+                  ))}
+                </div>
               </div>
-              <div className="h-36 w-full">
-                <svg
-                  className="h-full w-full"
-                  viewBox="0 0 240 120"
-                  preserveAspectRatio="none"
-                >
-                  <defs>
-                    <linearGradient
-                      id="trendGradient"
-                      x1="0"
-                      y1="0"
-                      x2="0"
-                      y2="1"
-                    >
-                      <stop
-                        offset="0%"
-                        stopColor="#14b8a6"
-                        stopOpacity="0.35"
-                      />
-                      <stop
-                        offset="100%"
-                        stopColor="#14b8a6"
-                        stopOpacity="0.0"
-                      />
-                    </linearGradient>
-                    <filter id="trendGlow">
-                      <feGaussianBlur stdDeviation="2" result="blur" />
-                      <feMerge>
-                        <feMergeNode in="blur" />
-                        <feMergeNode in="SourceGraphic" />
-                      </feMerge>
-                    </filter>
-                  </defs>
-                  <path
-                    d="M 0 90 C 30 95, 50 70, 80 60 C 110 50, 130 40, 160 38 C 190 36, 210 30, 240 25"
-                    stroke="#14b8a6"
-                    strokeWidth="2.5"
-                    fill="none"
-                    strokeLinecap="round"
-                    filter="url(#trendGlow)"
-                  />
-                  <path
-                    d="M 0 90 C 30 95, 50 70, 80 60 C 110 50, 130 40, 160 38 C 190 36, 210 30, 240 25 L 240 120 L 0 120 Z"
-                    fill="url(#trendGradient)"
-                  />
-                </svg>
-              </div>
-              <div className="mt-5 rounded-2xl bg-emerald-400/10 p-3 text-sm text-emerald-200">
-                Earlier intervention window detected for metabolic markers.
+
+              <div className="mt-5 rounded-xl border border-white/10 bg-white/5 p-3 text-xs leading-5 text-slate-300">
+                Dual-View outputs summarize score drivers for clinicians and
+                Low/Moderate/High tiers for patients.
               </div>
             </div>
           </div>
@@ -152,56 +149,42 @@ export default function HeroSection({
   dashboardPreview,
 }: HeroSectionProps) {
   return (
-    <section className="relative isolate overflow-hidden px-5 py-20 sm:px-6 lg:px-8 lg:py-24">
-      <AnimasterAmbientGlow variant="medical-blue" />
-      <div
-        className="absolute left-1/2 top-12 h-72 w-72 -translate-x-1/2 rounded-full bg-blue-300/20 blur-3xl"
-        aria-hidden="true"
-      />
-      <div
-        className="absolute right-8 top-44 h-56 w-56 rounded-full bg-cyan-300/20 blur-3xl"
-        aria-hidden="true"
-      />
-
-      <div className="relative mx-auto grid max-w-7xl items-center gap-14 lg:grid-cols-[1.04fr_0.96fr]">
-        <motion.div
-          variants={fadeUp}
-          initial="hidden"
-          animate="visible"
-          transition={{ duration: 0.45, ease: "easeOut" }}
-        >
-          <div className="mb-7">
-            <span className="inline-flex items-center gap-2 rounded-full bg-white/80 dark:bg-slate-900/80 px-4 py-2 text-xs font-black uppercase tracking-[0.16em] text-[#2563EB] shadow-sm ring-1 ring-blue-100 dark:ring-blue-950/50">
-              <span className="flex h-2 w-2 rounded-full bg-[#2563EB] animate-pulse" />
-              New: Real-Time Early Risk Detection Analytics
+    <section className="relative px-5 py-16 sm:px-6 lg:px-8 lg:py-24">
+      <div className="relative mx-auto grid max-w-7xl items-center gap-12 lg:grid-cols-[1.04fr_0.96fr]">
+        <div>
+          <div className="mb-6">
+            <span className="inline-flex items-center rounded-full bg-white/90 dark:bg-slate-900/90 px-4 py-2 text-xs font-bold uppercase tracking-[0.14em] text-[#2563EB] shadow-sm ring-1 ring-blue-100 dark:ring-blue-950/60">
+              Open-Source Clinical Decision Support
             </span>
           </div>
 
-          <AnimasterBlurReveal
-            text="AI-Driven Preventive Diabetes Risk Assessment"
-            as="h1"
-            className="max-w-4xl text-4xl font-black leading-[1.15] tracking-tight text-[#1E293B] dark:text-slate-100 sm:text-5xl lg:text-6xl"
-          />
-          <p className="mt-6 max-w-2xl text-lg leading-8 text-slate-600 dark:text-slate-400 sm:text-xl">
-            Empower your clinic with instant, data-backed patient risk
-            models to detect diabetes before symptoms appear.
+          <h1 className="max-w-4xl text-4xl font-black leading-[1.12] tracking-tight text-[#1E293B] dark:text-slate-100 sm:text-5xl lg:text-6xl">
+            Interpretable Diabetes Risk Assessment
+          </h1>
+
+          <p className="mt-6 max-w-2xl text-lg leading-8 text-slate-600 dark:text-slate-300 sm:text-xl">
+            Explore how a scikit-learn logistic regression pipeline evaluates
+            routine demographic and metabolic markers with transparent factor
+            contributions and Dual-View summaries.
           </p>
 
-          <div className="mt-9 flex flex-col gap-4 sm:flex-row">
-            <VengeanceRadialGlowButton
-              type="button"
-              onClick={() => {
-                window.location.href = "mailto:support@clinicalinsight.org";
-              }}
-              size="lg"
-              className="rounded-2xl px-7 py-4 text-base font-black text-white bg-[#2563EB]"
+          <p className="mt-4 inline-block rounded-xl border border-amber-200 dark:border-amber-900/60 bg-amber-50 dark:bg-amber-950/40 px-3.5 py-2 text-sm font-semibold text-amber-900 dark:text-amber-200">
+            Research prototype for education. Not a medical device.
+          </p>
+
+          <div className="mt-8 flex flex-col gap-4 sm:flex-row">
+            <a
+              href="https://github.com/gopaljilab/Clinical-Insight-Engine/issues"
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center justify-center gap-2 rounded-2xl bg-[#2563EB] px-7 py-4 text-base font-black text-white shadow-md shadow-blue-600/20 transition-colors hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-300"
             >
               Request a Demo
               <ArrowRight className="h-5 w-5" aria-hidden="true" />
-            </VengeanceRadialGlowButton>
+            </a>
             <a
               href="#features"
-              className="inline-flex items-center justify-center gap-2 rounded-2xl border border-slate-300 dark:border-slate-800 bg-white/80 dark:bg-slate-900/80 px-7 py-4 text-base font-black text-[#1E293B] dark:text-slate-200 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-[#2563EB] hover:text-[#2563EB] hover:shadow-lg focus:outline-none focus:ring-4 focus:ring-blue-100"
+              className="inline-flex items-center justify-center gap-2 rounded-2xl border border-slate-300 dark:border-slate-700 bg-white/90 dark:bg-slate-900/90 px-7 py-4 text-base font-black text-[#1E293B] dark:text-slate-200 shadow-sm transition-colors hover:border-[#2563EB] hover:text-[#2563EB] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-300"
             >
               See Features
             </a>
@@ -211,53 +194,46 @@ export default function HeroSection({
             <button
               type="button"
               onClick={onLogin}
-              className="mt-5 text-sm font-black text-[#2563EB] transition-all duration-200 hover:text-blue-700 focus:outline-none focus:ring-4 focus:ring-blue-100"
+              className="mt-5 inline-flex rounded-lg px-1 py-0.5 text-sm font-black text-[#2563EB] dark:text-blue-400 transition-colors hover:text-blue-700 dark:hover:text-blue-300 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-300"
             >
-              Already have access? Login to your clinical dashboard
+              Already have access? Login to your workspace
             </button>
           )}
 
-          <div className="mt-10 grid max-w-xl grid-cols-3 gap-4">
+          <div className="mt-10 grid max-w-xl grid-cols-1 gap-4 sm:grid-cols-3">
             {[
-              ["2 min", "clinical workflow"],
-              ["24/7", "risk insights"],
-              ["99.9%", "uptime target"],
+              ["8 Core Inputs", "+ 2 optional lab fields"],
+              ["Dual Views", "Clinician & patient modes"],
+              ["6 Languages", "EN · ES · FR · HI · AR · ZH"],
             ].map(([value, label]) => (
               <div
                 key={value}
-                className="rounded-2xl bg-white/75 dark:bg-slate-900/75 p-4 shadow-sm ring-1 ring-slate-200/70 dark:ring-slate-800 backdrop-blur"
+                className="rounded-2xl bg-white/85 dark:bg-slate-900/80 p-4 shadow-sm ring-1 ring-slate-200/80 dark:ring-slate-800"
               >
-                <p className="text-2xl font-black text-[#1E293B] dark:text-slate-100">
+                <p className="text-xl font-black text-[#1E293B] dark:text-slate-100">
                   {value}
                 </p>
-                <p className="mt-1 text-xs font-semibold uppercase tracking-[0.14em] text-slate-500 dark:text-slate-400">
+                <p className="mt-1 text-xs font-semibold uppercase tracking-[0.12em] text-slate-600 dark:text-slate-400">
                   {label}
                 </p>
               </div>
             ))}
           </div>
-        </motion.div>
+        </div>
 
-        <motion.div
-          variants={fadeUp}
-          initial="hidden"
-          animate="visible"
-          transition={{ duration: 0.5, delay: 0.1, ease: "easeOut" }}
-        >
-          {dashboardPreview ?? <DashboardPreview />}
-        </motion.div>
+        <div>{dashboardPreview ?? <DashboardPreview />}</div>
       </div>
 
-      <div className="flex justify-center pt-16">
-        <div className="flex flex-col items-center gap-2 text-slate-400 dark:text-slate-500">
+      <div className="flex justify-center pt-14">
+        <a
+          href="#workflow"
+          className="inline-flex flex-col items-center gap-2 rounded-xl px-3 py-1.5 text-slate-500 dark:text-slate-400 transition-colors hover:text-[#2563EB] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-300"
+        >
           <span className="text-xs font-semibold uppercase tracking-[0.18em]">
-            Scroll
+            Scroll to Workflow
           </span>
-          <div className="flex flex-col items-center gap-1">
-            <div className="h-8 w-[1px] bg-gradient-to-b from-[#2563EB] to-transparent" />
-            <ChevronDown className="h-4 w-4 animate-bounce" />
-          </div>
-        </div>
+          <ArrowDown className="h-4 w-4" aria-hidden="true" />
+        </a>
       </div>
     </section>
   );
