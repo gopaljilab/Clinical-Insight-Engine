@@ -1,65 +1,67 @@
 import React from "react";
-import { motion } from "framer-motion";
-import { BarChart3, Clock, TrendingUp, Users } from "lucide-react";
-
-const fadeUp = {
-  hidden: { opacity: 0, y: 18 },
-  visible: { opacity: 1, y: 0 },
-};
+import { Database, Gauge, Layers, SlidersHorizontal } from "lucide-react";
 
 const stats = [
-  { icon: Clock, value: "30s", label: "Assessment time", sublabel: "Per patient" },
-  { icon: TrendingUp, value: "94%", label: "Prediction accuracy", sublabel: "Validated cohort" },
-  { icon: Users, value: "2,400+", label: "Patients monitored", sublabel: "Active tracking" },
-  { icon: BarChart3, value: "-38%", label: "High-risk reduction", sublabel: "6-month cohort" },
+  {
+    icon: Database,
+    value: "1,000",
+    label: "Bundled sample records",
+    sublabel: "Rows in diabetes_dataset.csv",
+  },
+  {
+    icon: Gauge,
+    value: "0–100",
+    label: "Risk score scale",
+    sublabel: "Logistic regression output",
+  },
+  {
+    icon: SlidersHorizontal,
+    value: "8",
+    label: "Required clinical inputs",
+    sublabel: "+ 2 optional lab markers",
+  },
+  {
+    icon: Layers,
+    value: "3",
+    label: "Risk tiers",
+    sublabel: "Low, Moderate, and High",
+  },
 ];
 
 export default function StatsSection() {
   return (
-    <section className="px-5 py-20 sm:px-6 lg:px-8 border-b border-slate-100 dark:border-slate-800 bg-slate-50/30 dark:bg-slate-900/10">
+    <section className="px-5 py-20 sm:px-6 lg:px-8 border-b border-slate-100 dark:border-slate-800 bg-slate-50/40 dark:bg-slate-900/20">
       <div className="mx-auto max-w-7xl">
-        <motion.div
-          className="mx-auto max-w-3xl text-center"
-          variants={fadeUp}
-          initial="hidden"
-          whileInView="visible"
-          viewport={{ once: true, amount: 0.3 }}
-          transition={{ duration: 0.4 }}
-        >
+        <div className="mx-auto max-w-3xl text-center">
           <p className="text-sm font-black uppercase tracking-[0.18em] text-[#2563EB]">
-            Real-World Impact
+            System Specifications
           </p>
           <h2 className="mt-4 text-3xl font-black tracking-tight text-[#1E293B] dark:text-slate-100 sm:text-4xl">
-            Proven outcomes across clinical settings
+            Verified model inputs and output ranges
           </h2>
-        </motion.div>
+        </div>
 
         <div className="mt-14 grid gap-8 sm:grid-cols-2 lg:grid-cols-4">
-          {stats.map((stat, index) => {
+          {stats.map((stat) => {
             const Icon = stat.icon;
             return (
-              <motion.div
+              <div
                 key={stat.label}
-                className="rounded-2xl bg-white dark:bg-slate-900/40 border border-transparent dark:border-slate-850/50 p-8 text-center shadow-sm ring-1 ring-slate-200/70 dark:ring-slate-800"
-                variants={fadeUp}
-                initial="hidden"
-                whileInView="visible"
-                viewport={{ once: true, amount: 0.25 }}
-                transition={{ duration: 0.35, delay: index * 0.08 }}
+                className="rounded-2xl bg-white dark:bg-slate-900/60 p-8 text-center shadow-sm ring-1 ring-slate-200/80 dark:ring-slate-800"
               >
-                <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-blue-50 dark:bg-blue-950/40 text-[#2563EB] mb-4">
+                <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-blue-50 dark:bg-blue-950/50 text-[#2563EB] dark:text-blue-400">
                   <Icon className="h-6 w-6" aria-hidden="true" />
                 </div>
-                <p className="text-3xl font-black text-[#1E293B] dark:text-slate-100">
+                <p className="text-3xl font-black tabular-nums text-[#1E293B] dark:text-slate-100">
                   {stat.value}
                 </p>
-                <p className="mt-1 font-bold text-slate-600 dark:text-slate-400">
+                <p className="mt-1 font-bold text-slate-700 dark:text-slate-200">
                   {stat.label}
                 </p>
-                <p className="mt-0.5 text-xs font-semibold uppercase tracking-[0.1em] text-slate-400 dark:text-slate-500">
+                <p className="mt-1 text-xs font-semibold uppercase tracking-[0.1em] text-slate-500 dark:text-slate-400">
                   {stat.sublabel}
                 </p>
-              </motion.div>
+              </div>
             );
           })}
         </div>

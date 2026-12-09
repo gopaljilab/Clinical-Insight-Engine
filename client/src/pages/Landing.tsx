@@ -1,26 +1,18 @@
-import React from 'react';
+import React, { useId, useState } from "react";
 import { useLocation } from "wouter";
-import { useState } from "react";
-import { motion } from "framer-motion";
 import {
   AlertTriangle,
   ArrowRight,
-  BarChart3,
-  Brain,
   Check,
   CheckCircle2,
-  ClipboardList,
+  ChevronDown,
+  FileCode2,
   Github,
   HeartPulse,
   Linkedin,
-  LineChart,
-  LockKeyhole,
-  Mail,
   MessageSquare,
-  Plus,
   ShieldCheck,
-  Star,
-  Target,
+  X,
 } from "lucide-react";
 import ThemeToggle from "@/components/ThemeToggle";
 import HeroSection from "@/components/landing/HeroSection";
@@ -28,211 +20,152 @@ import FeaturesSection from "@/components/landing/FeaturesSection";
 import StatsSection from "@/components/landing/StatsSection";
 import HowItWorksSection from "@/components/landing/HowItWorksSection";
 import CTASection from "@/components/landing/CTASection";
-import { SkiperTiltCard, VengeanceRadialGlowButton } from "@/components/premium";
+
+function StaticFaqItem({
+  question,
+  children,
+}: {
+  question: string;
+  children: React.ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  const baseId = useId();
+  const buttonId = `${baseId}-btn`;
+  const panelId = `${baseId}-panel`;
+
+  return (
+    <div className="rounded-xl border border-slate-800 bg-slate-900 text-white shadow-sm">
+      <button
+        id={buttonId}
+        type="button"
+        aria-expanded={open}
+        aria-controls={panelId}
+        onClick={() => setOpen((o) => !o)}
+        className="flex w-full items-center justify-between gap-4 rounded-xl px-5 py-4 text-left text-base font-semibold text-white transition-colors hover:text-blue-300 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-400/70"
+      >
+        <span>{question}</span>
+        <ChevronDown
+          aria-hidden="true"
+          className={`h-4 w-4 shrink-0 text-blue-400 transition-transform duration-200 ${
+            open ? "rotate-180" : ""
+          }`}
+        />
+      </button>
+      {open && (
+        <div
+          id={panelId}
+          role="region"
+          aria-labelledby={buttonId}
+          className="border-t border-slate-800/70 px-5 pb-4 pt-3 text-sm leading-6 text-slate-300"
+        >
+          {children}
+        </div>
+      )}
+    </div>
+  );
+}
 
 const navLinks = [
   { href: "#features", label: "Features" },
   { href: "#workflow", label: "Workflow" },
-  { href: "#validation", label: "Validation" },
+  { href: "#architecture", label: "Model & Privacy" },
   { href: "#faq", label: "FAQ" },
-  { href: "#pricing", label: "Pricing" },
 ];
 
-const trustBadges = [
-  { icon: ShieldCheck, label: "HIPAA Compliant" },
-  { icon: LockKeyhole, label: "GDPR Secure" },
-  { icon: CheckCircle2, label: "SOC2 Type II" },
+const capabilityBadges = [
+  { icon: ShieldCheck, label: "Optional PHI Redaction" },
+  { icon: FileCode2, label: "FHIR R4 Bundle Support" },
+  { icon: CheckCircle2, label: "Balanced Logistic Regression" },
 ];
 
 const footerLinks = [
-  { href: "/privacy-policy", label: "Privacy Policy" },
-  { href: "/terms", label: "Terms" },
-  { href: "mailto:support@clinicalinsight.org", label: "Contact" },
+  { href: "/privacy-policy", label: "Privacy Policy", external: false },
+  { href: "/terms", label: "Terms", external: false },
+  {
+    href: "https://github.com/gopaljilab/Clinical-Insight-Engine/issues",
+    label: "Contact",
+    external: true,
+  },
 ];
 
 const socialLinks = [
-  { href: "https://www.linkedin.com/in/guptagopal001/", icon: Linkedin, label: "LinkedIn" },
+  {
+    href: "https://www.linkedin.com/in/guptagopal001/",
+    icon: Linkedin,
+    label: "LinkedIn",
+  },
   {
     href: "https://github.com/gopaljilab/Clinical-Insight-Engine",
     icon: Github,
     label: "GitHub",
   },
-  { href: "mailto:support@clinicalinsight.org", icon: Mail, label: "Email" },
+  {
+    href: "https://github.com/gopaljilab/Clinical-Insight-Engine/issues",
+    icon: MessageSquare,
+    label: "GitHub Issues",
+  },
 ];
 
-const fadeUp = {
-  hidden: { opacity: 0, y: 18 },
-  visible: { opacity: 1, y: 0 },
-};
+const faqs = [
+  {
+    q: "How is sensitive patient data handled?",
+    a: "The Python ML pipeline supports optional privacy-preserving PHI redaction (enabled by default via ENABLE_PHI_REDACTION) and sanitizes text streams before processing. Because this project is an educational and research prototype, it is not HIPAA, GDPR, or SOC 2 certified and should not be used with real identifiable patient data.",
+  },
+  {
+    q: "Can I export reports as PDFs or CSV?",
+    a: "Yes. Assessment results support client-side PDF export for individual patient/clinician views, and assessment history records can be exported or batch-imported via CSV.",
+  },
+  {
+    q: "How does the model compute risk?",
+    a: "analyze.py trains and runs a scikit-learn LogisticRegression classifier with balanced class weights and StandardScaler normalization across 8 required clinical parameters (age, gender, BMI, HbA1c, blood glucose, smoking history, hypertension, and heart disease) plus optional insulin and skin thickness, returning a 0–100 score and per-feature impact drivers.",
+  },
+  {
+    q: "What data formats and integrations are supported?",
+    a: "The backend accepts standard FHIR R4 JSON Bundles containing Patient, Observation, and DocumentReference resources via POST /api/ingest/fhir, alongside JSON REST endpoints and CSV batch import. Native Epic or Cerner EHR connectors are not included.",
+  },
+  {
+    q: "What languages and clinical views are included?",
+    a: "The web UI includes 6 localization bundles (English, Spanish, French, Hindi, Arabic, and Chinese), separate Clinician and Patient result views, and counterfactual what-if exploration. No dedicated native iOS or Android mobile app is shipped.",
+  },
+];
 
 function BrandMark() {
   return (
-    <div className="flex items-center gap-3">
-      <div className="relative flex h-11 w-11 items-center justify-center rounded-2xl bg-[#2563EB] text-white shadow-lg shadow-blue-600/20">
-        <ShieldCheck className="h-6 w-6" aria-hidden="true" />
+    <div className="flex items-center gap-2.5 sm:gap-3">
+      <div className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[#2563EB] text-white shadow-lg shadow-blue-600/20 sm:h-11 sm:w-11">
+        <ShieldCheck className="h-5 w-5 sm:h-6 sm:w-6" aria-hidden="true" />
         <HeartPulse
-          className="absolute -right-1 -top-1 h-5 w-5 rounded-full bg-white dark:bg-slate-950 p-0.5 text-[#2563EB]"
+          className="absolute -right-1 -top-1 h-4 w-4 sm:h-5 sm:w-5 rounded-full bg-white dark:bg-slate-950 p-0.5 text-[#2563EB]"
           aria-hidden="true"
         />
       </div>
       <div className="leading-tight">
-        <p className="text-lg font-black tracking-tight text-[#1E293B] dark:text-slate-100">
+        <p className="whitespace-nowrap text-base sm:text-lg font-black tracking-tight text-[#1E293B] dark:text-slate-100">
           Clinical Insight
         </p>
-        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-slate-500 dark:text-slate-400">
-          Clinical AI
+        <p className="whitespace-nowrap text-[10px] sm:text-xs font-semibold uppercase tracking-[0.12em] sm:tracking-[0.18em] text-slate-500 dark:text-slate-400">
+          Decision Support
         </p>
       </div>
-    </div>
-  );
-}
-
-function DashboardPreview() {
-  return (
-    <div className="relative mx-auto max-w-xl">
-      <SkiperTiltCard
-        className="rounded-[2rem] bg-white/80 dark:bg-slate-900/80 p-3 shadow-[0_20px_50px_rgba(0,0,0,0.3)] shadow-blue-950/10 ring-1 ring-white/80 dark:ring-slate-800 backdrop-blur-md"
-        maxTilt={8}
-      >
-        <div className="overflow-hidden rounded-[1.5rem] bg-slate-950 text-white">
-          <div className="flex items-center justify-between border-b border-white/10 px-5 py-4">
-            <div>
-              <p className="text-sm font-semibold text-white">
-                Patient Risk Console
-              </p>
-              <p className="text-xs text-slate-400">
-                Preventive cardiometabolic assessment
-              </p>
-            </div>
-            <div className="rounded-full bg-emerald-400/15 px-3 py-1 text-xs font-bold text-emerald-300">
-              Live
-            </div>
-          </div>
-
-          <div className="grid gap-4 p-5 md:grid-cols-[0.9fr_1.1fr]">
-            <div className="rounded-2xl bg-white dark:bg-slate-950 p-4 text-slate-900 dark:text-slate-100">
-              <div className="mb-4 flex items-center justify-between">
-                <span className="text-sm font-bold text-slate-700 dark:text-slate-300">
-                  Risk Score
-                </span>
-                <span className="rounded-full bg-amber-100 dark:bg-amber-900/40 px-2.5 py-1 text-xs font-bold text-amber-700 dark:text-amber-300">
-                  Moderate
-                </span>
-              </div>
-              <div className="flex items-end gap-2">
-                <span className="text-5xl font-black tracking-tight text-[#1E293B] dark:text-slate-100">
-                  42
-                </span>
-                <span className="pb-2 text-sm font-bold text-slate-500 dark:text-slate-400">
-                  /100
-                </span>
-              </div>
-              <div className="mt-5 h-2 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
-                <div className="h-full w-[42%] rounded-full bg-[#2563EB]" />
-              </div>
-              <div className="mt-5 space-y-3">
-                {["HbA1c elevation", "BMI trend", "Blood pressure"].map(
-                  (factor, index) => (
-                    <div
-                      key={factor}
-                      className="flex items-center justify-between text-sm"
-                    >
-                      <span className="font-medium text-slate-600 dark:text-slate-400">
-                        {factor}
-                      </span>
-                      <span className="font-bold text-[#2563EB] dark:text-blue-400">
-                        +{index + 7}%
-                      </span>
-                    </div>
-                  )
-                )}
-              </div>
-            </div>
-
-            <div className="rounded-2xl bg-white/10 dark:bg-slate-950/50 border border-transparent dark:border-slate-850/50 p-4">
-              <div className="mb-5 flex items-center justify-between">
-                <div>
-                  <p className="text-sm font-bold text-white">6 Month Trend</p>
-                  <p className="text-xs text-slate-400">
-                    Dynamic patient history
-                  </p>
-                </div>
-                <LineChart
-                  className="h-5 w-5 text-blue-300"
-                  aria-hidden="true"
-                />
-              </div>
-              <div className="h-36 w-full">
-                <svg
-                  className="h-full w-full"
-                  viewBox="0 0 240 120"
-                  preserveAspectRatio="none"
-                >
-                  <defs>
-                    <linearGradient
-                      id="trendGradient"
-                      x1="0"
-                      y1="0"
-                      x2="0"
-                      y2="1"
-                    >
-                      <stop
-                        offset="0%"
-                        stopColor="#14b8a6"
-                        stopOpacity="0.35"
-                      />
-                      <stop
-                        offset="100%"
-                        stopColor="#14b8a6"
-                        stopOpacity="0.0"
-                      />
-                    </linearGradient>
-                    <filter id="trendGlow">
-                      <feGaussianBlur stdDeviation="2" result="blur" />
-                      <feMerge>
-                        <feMergeNode in="blur" />
-                        <feMergeNode in="SourceGraphic" />
-                      </feMerge>
-                    </filter>
-                  </defs>
-                  <path
-                    d="M 0 90 C 30 95, 50 70, 80 60 C 110 50, 130 40, 160 38 C 190 36, 210 30, 240 25"
-                    stroke="#14b8a6"
-                    strokeWidth="2.5"
-                    fill="none"
-                    strokeLinecap="round"
-                    filter="url(#trendGlow)"
-                  />
-                  <path
-                    d="M 0 90 C 30 95, 50 70, 80 60 C 110 50, 130 40, 160 38 C 190 36, 210 30, 240 25 L 240 120 L 0 120 Z"
-                    fill="url(#trendGradient)"
-                  />
-                </svg>
-              </div>
-              <div className="mt-5 rounded-2xl bg-emerald-400/10 p-3 text-sm text-emerald-200">
-                Earlier intervention window detected for metabolic markers.
-              </div>
-            </div>
-          </div>
-        </div>
-      </SkiperTiltCard>
     </div>
   );
 }
 
 export default function Landing() {
   const [, setLocation] = useLocation();
-  const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(null);
-
-  const toggleFaq = (index: number) => {
-    setOpenFaqIndex(openFaqIndex === index ? null : index);
-  };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-50 via-blue-50/60 to-white text-slate-600 dark:from-slate-950 dark:via-slate-900 dark:to-slate-950 dark:text-slate-300 transition-colors duration-300">
-      <header className="sticky top-0 z-50 border-b border-white/70 dark:border-slate-800/80 bg-white/80 dark:bg-slate-950/80 backdrop-blur-xl transition-colors duration-300">
-        <nav className="mx-auto flex max-w-7xl items-center justify-between px-5 py-4 sm:px-6 lg:px-8">
-          <a href="#" aria-label="Clinical Insight home">
+    <div className="min-h-screen bg-gradient-to-br from-slate-50 via-blue-50/50 to-white text-slate-600 dark:from-slate-950 dark:via-slate-900 dark:to-slate-950 dark:text-slate-300 transition-colors duration-300">
+      <header className="sticky top-0 z-50 border-b border-slate-200/70 dark:border-slate-800/80 bg-white/85 dark:bg-slate-950/85 backdrop-blur-xl transition-colors duration-300">
+        <nav
+          aria-label="Primary navigation"
+          className="mx-auto flex max-w-7xl items-center justify-between px-5 py-4 sm:px-6 lg:px-8"
+        >
+          <a
+            href="#"
+            aria-label="Clinical Insight home"
+            className="rounded-xl focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-300"
+          >
             <BrandMark />
           </a>
 
@@ -241,7 +174,7 @@ export default function Landing() {
               <a
                 key={link.href}
                 href={link.href}
-                className="text-sm font-bold text-slate-600 dark:text-slate-400 transition-all duration-200 hover:text-[#2563EB] dark:hover:text-blue-400"
+                className="rounded-lg px-2 py-1 text-sm font-bold text-slate-600 dark:text-slate-300 transition-colors hover:text-[#2563EB] dark:hover:text-blue-400 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-300"
               >
                 {link.label}
               </a>
@@ -254,128 +187,104 @@ export default function Landing() {
             <button
               type="button"
               onClick={() => setLocation("/login")}
-              className="hidden rounded-2xl px-4 py-3 text-sm font-black text-slate-600 dark:text-slate-400 transition-all duration-200 hover:bg-slate-100 dark:hover:bg-slate-900 hover:text-[#2563EB] dark:hover:text-blue-400 focus:outline-none focus:ring-4 focus:ring-blue-100 sm:inline-flex"
+              className="hidden rounded-2xl px-4 py-3 text-sm font-black text-slate-700 dark:text-slate-300 transition-colors hover:bg-slate-100 dark:hover:bg-slate-900 hover:text-[#2563EB] dark:hover:text-blue-400 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-300 sm:inline-flex"
             >
               Login
             </button>
-            <VengeanceRadialGlowButton
+            <button
               type="button"
               onClick={() => setLocation("/login")}
-              size="md"
-              className="rounded-2xl px-5 py-3 text-sm font-black text-white bg-[#2563EB]"
+              className="inline-flex shrink-0 whitespace-nowrap items-center justify-center gap-1.5 sm:gap-2 rounded-2xl bg-[#2563EB] px-3.5 py-2.5 sm:px-5 sm:py-3 text-xs sm:text-sm font-black text-white shadow-md shadow-blue-600/20 transition-colors hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-300"
             >
               Get Started
               <ArrowRight className="h-4 w-4" aria-hidden="true" />
-            </VengeanceRadialGlowButton>
+            </button>
           </div>
         </nav>
       </header>
 
       <main>
-        <HeroSection
-          onLogin={() => setLocation("/login")}
-          dashboardPreview={<DashboardPreview />}
-        />
+        <HeroSection onLogin={() => setLocation("/login")} />
 
-        {/* Problem/Solution Narrative */}
+        {/* Problem / Solution Narrative */}
         <section className="px-5 py-20 sm:px-6 lg:px-8 border-b border-slate-100 dark:border-slate-800">
           <div className="mx-auto max-w-7xl">
-            <motion.div
-              className="mx-auto max-w-3xl text-center"
-              variants={fadeUp}
-              initial="hidden"
-              whileInView="visible"
-              viewport={{ once: true, amount: 0.3 }}
-              transition={{ duration: 0.4 }}
-            >
+            <div className="mx-auto max-w-3xl text-center">
               <p className="text-sm font-black uppercase tracking-[0.18em] text-[#2563EB]">
-                The Clinical Challenge
+                Design Motivation
               </p>
               <h2 className="mt-4 text-3xl font-black tracking-tight text-[#1E293B] dark:text-slate-100 sm:text-4xl">
-                Why traditional risk assessment falls short
+                Why interpretable risk exploration matters
               </h2>
-            </motion.div>
+            </div>
 
             <div className="mt-14 grid gap-8 md:grid-cols-2">
-              <motion.div
-                className="rounded-2xl bg-white dark:bg-slate-900/40 border border-red-200 dark:border-red-900/30 p-8 shadow-sm"
-                variants={fadeUp}
-                initial="hidden"
-                whileInView="visible"
-                viewport={{ once: true, amount: 0.25 }}
-                transition={{ duration: 0.35 }}
-              >
-                <div className="mb-6 flex h-12 w-12 items-center justify-center rounded-2xl bg-red-50 dark:bg-red-950/40 text-red-500">
+              <div className="rounded-2xl bg-white dark:bg-slate-900/60 border border-red-200 dark:border-red-900/40 p-8 shadow-sm">
+                <div className="mb-6 flex h-12 w-12 items-center justify-center rounded-2xl bg-red-50 dark:bg-red-950/40 text-red-600 dark:text-red-400">
                   <AlertTriangle className="h-6 w-6" aria-hidden="true" />
                 </div>
                 <h3 className="text-xl font-black text-[#1E293B] dark:text-slate-100">
-                  The Problem
+                  Common Gaps in Risk Tools
                 </h3>
                 <ul className="mt-6 space-y-4">
                   {[
-                    "Limited consultation time prevents comprehensive risk evaluation",
-                    "Scattered patient data across multiple systems and paper records",
-                    "Subjective risk assessment varies between clinicians",
+                    "Opaque risk models often surface a percentage without showing which biomarkers contributed",
+                    "Patient demographics, vitals, and lab notes are frequently split across forms, CSVs, and FHIR bundles",
+                    "Single-view outputs rarely separate quantitative details for clinicians from plain-language context for patients",
                   ].map((item) => (
                     <li key={item} className="flex gap-3">
-                      <span className="mt-1 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-red-100 dark:bg-red-900/30 text-red-500">
-                        <Plus className="h-3 w-3 rotate-45" />
+                      <span className="mt-1 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-red-100 dark:bg-red-900/40 text-red-600 dark:text-red-400">
+                        <X className="h-3 w-3" aria-hidden="true" />
                       </span>
-                      <span className="text-sm leading-6 text-slate-600 dark:text-slate-400">
+                      <span className="text-sm leading-6 text-slate-600 dark:text-slate-300">
                         {item}
                       </span>
                     </li>
                   ))}
                 </ul>
-              </motion.div>
+              </div>
 
-              <motion.div
-                className="rounded-2xl bg-white dark:bg-slate-900/40 border border-emerald-200 dark:border-emerald-900/30 p-8 shadow-sm"
-                variants={fadeUp}
-                initial="hidden"
-                whileInView="visible"
-                viewport={{ once: true, amount: 0.25 }}
-                transition={{ duration: 0.35, delay: 0.1 }}
-              >
-                <div className="mb-6 flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-500">
+              <div className="rounded-2xl bg-white dark:bg-slate-900/60 border border-emerald-200 dark:border-emerald-900/40 p-8 shadow-sm">
+                <div className="mb-6 flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400">
                   <CheckCircle2 className="h-6 w-6" aria-hidden="true" />
                 </div>
                 <h3 className="text-xl font-black text-[#1E293B] dark:text-slate-100">
-                  Our Solution
+                  How Clinical Insight Approaches It
                 </h3>
                 <ul className="mt-6 space-y-4">
                   {[
-                    "AI-powered risk assessment in under 30 seconds per patient",
-                    "Unified dashboard consolidating all clinical markers in one view",
-                    "Objective, data-driven risk scores with full explainability",
+                    "Linear logistic regression weights quantify each input's impact alongside a 0–100 score",
+                    "Unified assessment form, bulk CSV importer, and FHIR R4 parser consolidate routine markers",
+                    "Dual-View results toggle between factor-level metrics and plain-language risk tiers",
                   ].map((item) => (
                     <li key={item} className="flex gap-3">
-                      <span className="mt-1 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald-100 dark:bg-emerald-900/30 text-emerald-500">
-                        <Check className="h-3 w-3" />
+                      <span className="mt-1 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald-100 dark:bg-emerald-900/40 text-emerald-600 dark:text-emerald-400">
+                        <Check className="h-3 w-3" aria-hidden="true" />
                       </span>
-                      <span className="text-sm leading-6 text-slate-600 dark:text-slate-400">
+                      <span className="text-sm leading-6 text-slate-600 dark:text-slate-300">
                         {item}
                       </span>
                     </li>
                   ))}
                 </ul>
-              </motion.div>
+              </div>
             </div>
           </div>
         </section>
 
+        {/* Technical Capabilities Bar */}
         <section
-          id="security"
-          className="bg-slate-100/80 dark:bg-slate-900/20 px-5 py-8 sm:px-6 lg:px-8"
+          id="safeguards"
+          className="bg-slate-100/80 dark:bg-slate-900/30 px-5 py-8 sm:px-6 lg:px-8"
         >
-          <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-5 rounded-2xl bg-white/75 dark:bg-slate-900/75 px-5 py-5 shadow-sm ring-1 ring-slate-200/70 dark:ring-slate-800 backdrop-blur lg:flex-row">
+          <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-5 rounded-2xl bg-white/85 dark:bg-slate-900/85 px-5 py-5 shadow-sm ring-1 ring-slate-200/70 dark:ring-slate-800 backdrop-blur lg:flex-row">
             <div className="flex flex-wrap items-center justify-center gap-3">
-              {trustBadges.map((badge) => {
+              {capabilityBadges.map((badge) => {
                 const Icon = badge.icon;
                 return (
                   <div
                     key={badge.label}
-                    className="flex items-center gap-2 rounded-full bg-slate-50 dark:bg-slate-950 border dark:border-slate-850 px-4 py-2 text-sm font-bold text-[#1E293B] dark:text-slate-200"
+                    className="flex items-center gap-2 rounded-full bg-slate-50 dark:bg-slate-950 border border-slate-200/70 dark:border-slate-800 px-4 py-2 text-sm font-bold text-[#1E293B] dark:text-slate-200"
                   >
                     <Icon
                       className="h-4 w-4 text-[#2563EB]"
@@ -386,8 +295,8 @@ export default function Landing() {
                 );
               })}
             </div>
-            <p className="text-center text-sm font-semibold text-slate-500 dark:text-slate-400 lg:text-right">
-              Built exclusively for clinical decision support.
+            <p className="text-center text-sm font-semibold text-slate-600 dark:text-slate-300 lg:text-right">
+              Research prototype for education. Not a medical device.
             </p>
           </div>
         </section>
@@ -398,637 +307,147 @@ export default function Landing() {
 
         <HowItWorksSection />
 
-        {/* Section 2: Clinical Validation Trust Panel */}
+        {/* Model Transparency & Privacy */}
         <section
-          id="validation"
+          id="architecture"
           className="px-5 py-20 sm:px-6 lg:px-8 border-b border-slate-100 dark:border-slate-800"
         >
           <div className="mx-auto max-w-7xl">
             <div className="grid gap-12 lg:grid-cols-2 items-center">
-              {/* Left Column: Mock Clinical Dashboard Card with SVG Chart */}
-              <motion.div
-                className="bg-slate-900/90 dark:bg-slate-900/40 border border-slate-800 rounded-2xl p-6 shadow-2xl backdrop-blur-sm text-white"
-                variants={fadeUp}
-                initial="hidden"
-                whileInView="visible"
-                viewport={{ once: true, amount: 0.3 }}
-                transition={{ duration: 0.4 }}
-              >
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-800 pb-5 mb-5">
+              <div className="rounded-2xl border border-slate-800 bg-slate-900 p-6 text-white shadow-xl">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-4 mb-5">
                   <div>
                     <h3 className="text-base font-black text-white">
-                      6-Month Risk Optimization Trend
+                      ML Pipeline Summary
                     </h3>
                     <p className="text-xs text-slate-400 mt-0.5">
-                      Efficacy validation cohort (n=1,240 patients)
+                      Verified configuration from analyze.py &amp; schema
                     </p>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <span className="inline-flex items-center rounded-full bg-emerald-500/10 px-2.5 py-0.5 text-xs font-bold text-emerald-400 border border-emerald-500/20">
-                      Active Study
-                    </span>
-                  </div>
+                  <span className="inline-flex items-center rounded-full bg-blue-500/15 px-3 py-1 text-xs font-bold text-blue-300 border border-blue-500/20">
+                    diabetes-logreg-v1
+                  </span>
                 </div>
 
-                {/* Metrics */}
-                <div className="grid grid-cols-2 gap-4 mb-6">
-                  <div className="rounded-xl bg-slate-950/60 p-3 border border-slate-800/60">
-                    <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                      Avg. HbA1c Reduction
-                    </p>
-                    <p className="mt-1 text-xl font-black text-emerald-400">
-                      -1.4%
-                    </p>
+                <dl className="space-y-4 text-sm">
+                  <div className="flex flex-col gap-1 border-b border-slate-800 pb-3 sm:flex-row sm:justify-between">
+                    <dt className="text-slate-400">Estimator</dt>
+                    <dd className="font-semibold text-white">
+                      LogisticRegression (balanced class weights)
+                    </dd>
                   </div>
-                  <div className="rounded-xl bg-slate-950/60 p-3 border border-slate-800/60">
-                    <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                      High-Risk Cohort Size
-                    </p>
-                    <p className="mt-1 text-xl font-black text-emerald-400">
-                      -38%
-                    </p>
+                  <div className="flex flex-col gap-1 border-b border-slate-800 pb-3 sm:flex-row sm:justify-between">
+                    <dt className="text-slate-400">Feature Scaling</dt>
+                    <dd className="font-semibold text-white">
+                      StandardScaler across numeric labs
+                    </dd>
                   </div>
-                </div>
+                  <div className="flex flex-col gap-1 border-b border-slate-800 pb-3 sm:flex-row sm:justify-between">
+                    <dt className="text-slate-400">Required Inputs (8)</dt>
+                    <dd className="font-semibold text-white sm:text-right">
+                      Age, gender, hypertension, heart disease, smoking history,
+                      BMI, HbA1c, blood glucose
+                    </dd>
+                  </div>
+                  <div className="flex flex-col gap-1 border-b border-slate-800 pb-3 sm:flex-row sm:justify-between">
+                    <dt className="text-slate-400">Optional Inputs (2)</dt>
+                    <dd className="font-semibold text-white">
+                      Insulin, skin thickness
+                    </dd>
+                  </div>
+                  <div className="flex flex-col gap-1 sm:flex-row sm:justify-between">
+                    <dt className="text-slate-400">Risk Tiers</dt>
+                    <dd className="font-semibold text-white">
+                      Low (&lt;30) · Moderate (30–59) · High (≥60)
+                    </dd>
+                  </div>
+                </dl>
 
-                {/* SVG Chart */}
-                <div className="relative w-full overflow-hidden">
-                  <svg
-                    className="w-full h-auto"
-                    viewBox="0 0 500 240"
-                    fill="none"
-                    xmlns="http://www.w3.org/2000/svg"
-                  >
-                    <defs>
-                      <linearGradient
-                        id="chartGradient"
-                        x1="0"
-                        y1="0"
-                        x2="0"
-                        y2="1"
-                      >
-                        <stop
-                          offset="0%"
-                          stopColor="#3B82F6"
-                          stopOpacity="0.3"
-                        />
-                        <stop
-                          offset="100%"
-                          stopColor="#3B82F6"
-                          stopOpacity="0.0"
-                        />
-                      </linearGradient>
-                    </defs>
+                <p className="mt-5 rounded-xl border border-slate-800 bg-slate-950/70 p-3 text-xs leading-5 text-slate-300">
+                  Trained on the bundled sample dataset (diabetes_dataset.csv)
+                  for research demos; no prospective clinical validation or
+                  regulatory clearance is claimed.
+                </p>
+              </div>
 
-                    {/* Grid Lines */}
-                    <line
-                      x1="40"
-                      y1="30"
-                      x2="480"
-                      y2="30"
-                      stroke="hsl(var(--border))"
-                      strokeWidth="1"
-                      strokeDasharray="4 4"
-                      opacity="0.5"
-                    />
-                    <line
-                      x1="40"
-                      y1="75"
-                      x2="480"
-                      y2="75"
-                      stroke="hsl(var(--border))"
-                      strokeWidth="1"
-                      strokeDasharray="4 4"
-                      opacity="0.5"
-                    />
-                    <line
-                      x1="40"
-                      y1="120"
-                      x2="480"
-                      y2="120"
-                      stroke="hsl(var(--border))"
-                      strokeWidth="1"
-                      strokeDasharray="4 4"
-                      opacity="0.5"
-                    />
-                    <line
-                      x1="40"
-                      y1="165"
-                      x2="480"
-                      y2="165"
-                      stroke="hsl(var(--border))"
-                      strokeWidth="1"
-                      strokeDasharray="4 4"
-                      opacity="0.5"
-                    />
-                    <line
-                      x1="40"
-                      y1="210"
-                      x2="480"
-                      y2="210"
-                      stroke="hsl(var(--border))"
-                      strokeWidth="1"
-                      opacity="0.4"
-                    />
-
-                    {/* Standard Care Cohort (Control) - Muted Line */}
-                    <path
-                      d="M 60 70 C 140 75, 220 85, 300 90 C 380 93, 420 94, 460 95"
-                      stroke="hsl(var(--muted-foreground))"
-                      strokeWidth="2"
-                      strokeDasharray="4 4"
-                      opacity="0.6"
-                    />
-                    <text
-                      x="320"
-                      y="85"
-                      fill="hsl(var(--muted-foreground))"
-                      fontSize="9"
-                      fontWeight="bold"
-                    >
-                      Standard Care (Control)
-                    </text>
-
-                    {/* Optimization Trend Line Area Fill */}
-                    <path
-                      d="M 60 70 C 140 95, 220 135, 300 150 C 380 162, 420 170, 460 175 L 460 210 L 60 210 Z"
-                      fill="url(#chartGradient)"
-                    />
-
-                    {/* Optimization Trend Line */}
-                    <path
-                      d="M 60 70 C 140 95, 220 135, 300 150 C 380 162, 420 170, 460 175"
-                      stroke="hsl(var(--primary))"
-                      strokeWidth="3"
-                      strokeLinecap="round"
-                    />
-                    <text
-                      x="320"
-                      y="145"
-                      fill="hsl(var(--primary))"
-                      fontSize="9"
-                      fontWeight="bold"
-                    >
-                      Optimization Cohort
-                    </text>
-
-                    {/* Data Points - Optimization Trend */}
-                    <circle
-                      cx="60"
-                      cy="70"
-                      r="4.5"
-                      fill="#3B82F6"
-                      stroke="hsl(var(--card))"
-                      strokeWidth="2"
-                    />
-                    <circle
-                      cx="140"
-                      cy="95"
-                      r="4.5"
-                      fill="#3B82F6"
-                      stroke="hsl(var(--card))"
-                      strokeWidth="2"
-                    />
-                    <circle
-                      cx="220"
-                      cy="135"
-                      r="4.5"
-                      fill="#3B82F6"
-                      stroke="hsl(var(--card))"
-                      strokeWidth="2"
-                    />
-                    <circle
-                      cx="300"
-                      cy="150"
-                      r="4.5"
-                      fill="#3B82F6"
-                      stroke="hsl(var(--card))"
-                      strokeWidth="2"
-                    />
-                    <circle
-                      cx="380"
-                      cy="162"
-                      r="4.5"
-                      fill="#3B82F6"
-                      stroke="hsl(var(--card))"
-                      strokeWidth="2"
-                    />
-                    <circle
-                      cx="460"
-                      cy="175"
-                      r="4.5"
-                      fill="#10B981"
-                      stroke="hsl(var(--card))"
-                      strokeWidth="2"
-                    />
-
-                    {/* Y-Axis Labels */}
-                    <text
-                      x="15"
-                      y="34"
-                      fill="hsl(var(--muted-foreground))"
-                      fontSize="9"
-                      fontWeight="bold"
-                    >
-                      8.5%
-                    </text>
-                    <text
-                      x="15"
-                      y="79"
-                      fill="hsl(var(--muted-foreground))"
-                      fontSize="9"
-                      fontWeight="bold"
-                    >
-                      8.0%
-                    </text>
-                    <text
-                      x="15"
-                      y="124"
-                      fill="hsl(var(--muted-foreground))"
-                      fontSize="9"
-                      fontWeight="bold"
-                    >
-                      7.5%
-                    </text>
-                    <text
-                      x="15"
-                      y="169"
-                      fill="hsl(var(--muted-foreground))"
-                      fontSize="9"
-                      fontWeight="bold"
-                    >
-                      7.0%
-                    </text>
-                    <text
-                      x="15"
-                      y="214"
-                      fill="hsl(var(--muted-foreground))"
-                      fontSize="9"
-                      fontWeight="bold"
-                    >
-                      6.5%
-                    </text>
-
-                    {/* X-Axis Labels */}
-                    <text
-                      x="60"
-                      y="232"
-                      fill="hsl(var(--muted-foreground))"
-                      fontSize="9"
-                      fontWeight="bold"
-                      textAnchor="middle"
-                    >
-                      Baseline
-                    </text>
-                    <text
-                      x="140"
-                      y="232"
-                      fill="hsl(var(--muted-foreground))"
-                      fontSize="9"
-                      fontWeight="bold"
-                      textAnchor="middle"
-                    >
-                      Month 1
-                    </text>
-                    <text
-                      x="220"
-                      y="232"
-                      fill="hsl(var(--muted-foreground))"
-                      fontSize="9"
-                      fontWeight="bold"
-                      textAnchor="middle"
-                    >
-                      Month 2
-                    </text>
-                    <text
-                      x="300"
-                      y="232"
-                      fill="hsl(var(--muted-foreground))"
-                      fontSize="9"
-                      fontWeight="bold"
-                      textAnchor="middle"
-                    >
-                      Month 3
-                    </text>
-                    <text
-                      x="380"
-                      y="232"
-                      fill="hsl(var(--muted-foreground))"
-                      fontSize="9"
-                      fontWeight="bold"
-                      textAnchor="middle"
-                    >
-                      Month 4
-                    </text>
-                    <text
-                      x="460"
-                      y="232"
-                      fill="hsl(var(--muted-foreground))"
-                      fontSize="9"
-                      fontWeight="bold"
-                      textAnchor="middle"
-                    >
-                      Month 6
-                    </text>
-                  </svg>
-                </div>
-              </motion.div>
-
-              {/* Right Column: Trust Content */}
-              <motion.div
-                variants={fadeUp}
-                initial="hidden"
-                whileInView="visible"
-                viewport={{ once: true, amount: 0.3 }}
-                transition={{ duration: 0.4, delay: 0.1 }}
-              >
+              <div>
                 <p className="text-sm font-black uppercase tracking-[0.18em] text-[#2563EB]">
-                  Trust & Security
+                  Model &amp; Privacy
                 </p>
                 <h2 className="mt-4 text-3xl font-black tracking-tight text-[#1E293B] dark:text-slate-100 sm:text-4xl">
-                  Clinical Validation & Trusted AI
+                  Inspectable logic, clear boundaries
                 </h2>
 
-                <p className="mt-6 text-base leading-7 text-slate-600 dark:text-slate-400">
-                  Our predictive models translate complex, multi-factor
-                  biochemical and physiological data into fully explainable risk
-                  profiles. Built for clinical teams who require transparent,
-                  evidence-based guidance.
-                </p>
-
-                <p className="mt-4 text-base leading-7 text-slate-600 dark:text-slate-400">
-                  Clinical Insight operates as a pure decision support tool. It
-                  highlights early intervention opportunities without overriding
-                  your team's ultimate diagnosis or treatment choices.
+                <p className="mt-6 text-base leading-7 text-slate-600 dark:text-slate-300">
+                  Every prediction exposes how each encoded input pushed the
+                  logistic regression score upward or downward, avoiding
+                  black-box percentages.
                 </p>
 
                 <div className="mt-8 space-y-4">
                   {[
                     {
-                      title: "Explainable AI (XAI)",
-                      desc: "Understand exactly which parameters—such as HbA1c, blood pressure, and BMI—are driving a patient's risk category.",
+                      title: "Per-Feature Attribution",
+                      desc: "See how HbA1c, BMI, blood glucose, age, hypertension (yes/no), heart disease, and smoking history shape each score.",
                     },
                     {
-                      title: "Transparent Clinical Support",
-                      desc: "Access verified clinical metrics, guidelines, and comparative cohorts with absolute clarity.",
+                      title: "Counterfactual Exploration",
+                      desc: "Test how adjustments to modifiable numeric markers affect modeled risk inside the Counterfactual Analysis view.",
                     },
                     {
-                      title: "Cardiometabolic Health Focus",
-                      desc: "Analyze metabolic and cardiovascular markers side-by-side to target the root causes of chronic disease.",
+                      title: "FHIR R4 Source Citations",
+                      desc: "When DocumentReference clinical notes are ingested via /api/ingest/fhir, matched phrases are highlighted in context.",
                     },
                     {
-                      title: "Provider Oversight First",
-                      desc: "Engineered specifically to support professional clinical interpretation, not replace it.",
+                      title: "Optional PHI Redaction & Sanitization",
+                      desc: "ENABLE_PHI_REDACTION redacts sensitive note patterns and strips control characters before Python model inference.",
                     },
                   ].map((bullet) => (
                     <div key={bullet.title} className="flex gap-4">
-                      <div className="mt-1 flex-shrink-0 flex h-5 w-5 items-center justify-center rounded-full bg-blue-500/10 text-[#2563EB] dark:text-blue-400 border border-blue-500/20">
-                        <Check className="h-3 w-3" />
+                      <div className="mt-1 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-blue-500/10 text-[#2563EB] dark:text-blue-400 border border-blue-500/20">
+                        <Check className="h-3 w-3" aria-hidden="true" />
                       </div>
                       <div>
-                        <h4 className="text-sm font-black text-[#1E293B] dark:text-slate-100">
+                        <h3 className="text-sm font-black text-[#1E293B] dark:text-slate-100">
                           {bullet.title}
-                        </h4>
-                        <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">
+                        </h3>
+                        <p className="text-sm text-slate-600 dark:text-slate-400 mt-0.5">
                           {bullet.desc}
                         </p>
                       </div>
                     </div>
                   ))}
                 </div>
-              </motion.div>
+              </div>
             </div>
           </div>
         </section>
 
-        {/* AI Explainability */}
-        <section className="px-5 py-20 sm:px-6 lg:px-8 border-b border-slate-100 dark:border-slate-800">
-          <div className="mx-auto max-w-7xl">
-            <motion.div
-              className="mx-auto max-w-3xl text-center"
-              variants={fadeUp}
-              initial="hidden"
-              whileInView="visible"
-              viewport={{ once: true, amount: 0.3 }}
-              transition={{ duration: 0.4 }}
-            >
-              <p className="text-sm font-black uppercase tracking-[0.18em] text-[#2563EB]">
-                How It Works
-              </p>
-              <h2 className="mt-4 text-3xl font-black tracking-tight text-[#1E293B] dark:text-slate-100 sm:text-4xl">
-                From clinical data to actionable insight
-              </h2>
-              <p className="mt-5 text-lg leading-8 text-slate-600 dark:text-slate-400">
-                Our AI engine processes patient markers through validated models
-                to deliver explainable risk assessments.
-              </p>
-            </motion.div>
-
-            <div className="mt-14 grid gap-6 md:grid-cols-4">
-              {[
-                { icon: ClipboardList, step: "1", title: "Input Markers", desc: "HbA1c, BMI, blood pressure, age, and lifestyle factors" },
-                { icon: Brain, step: "2", title: "AI Processing", desc: "Validated predictive models analyze multi-factor interactions" },
-                { icon: BarChart3, step: "3", title: "Risk Scoring", desc: "Explainable 0-100 score with primary driver identification" },
-                { icon: Target, step: "4", title: "Clinical Action", desc: "Actionable insights and smart goals for patient consultation" },
-              ].map((item, index) => {
-                const Icon = item.icon;
-                return (
-                  <motion.div
-                    key={item.title}
-                    className="relative"
-                    variants={fadeUp}
-                    initial="hidden"
-                    whileInView="visible"
-                    viewport={{ once: true, amount: 0.25 }}
-                    transition={{ duration: 0.35, delay: index * 0.1 }}
-                  >
-                    <div className="rounded-2xl bg-white dark:bg-slate-900/40 border border-transparent dark:border-slate-850/50 p-6 text-center shadow-sm ring-1 ring-slate-200/70 dark:ring-slate-800 h-full">
-                      <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-blue-50 dark:bg-blue-950/40 text-[#2563EB] mb-4">
-                        <Icon className="h-7 w-7" aria-hidden="true" />
-                      </div>
-                      <div className="mx-auto mb-3 flex h-7 w-7 items-center justify-center rounded-full bg-[#2563EB] text-xs font-black text-white">
-                        {item.step}
-                      </div>
-                      <h3 className="text-base font-black text-[#1E293B] dark:text-slate-100">
-                        {item.title}
-                      </h3>
-                      <p className="mt-2 text-sm text-slate-600 dark:text-slate-400">
-                        {item.desc}
-                      </p>
-                    </div>
-                    {index < 3 && (
-                      <div className="hidden md:flex absolute top-1/2 -right-3 z-10 -translate-y-1/2">
-                        <ArrowRight className="h-5 w-5 text-blue-400" aria-hidden="true" />
-                      </div>
-                    )}
-                  </motion.div>
-                );
-              })}
-            </div>
-          </div>
-        </section>
-
-        {/* Testimonials */}
-        <section className="px-5 py-20 sm:px-6 lg:px-8 border-b border-slate-100 dark:border-slate-800 bg-slate-50/30 dark:bg-slate-900/10">
-          <div className="mx-auto max-w-7xl">
-            <motion.div
-              className="mx-auto max-w-3xl text-center"
-              variants={fadeUp}
-              initial="hidden"
-              whileInView="visible"
-              viewport={{ once: true, amount: 0.3 }}
-              transition={{ duration: 0.4 }}
-            >
-              <p className="text-sm font-black uppercase tracking-[0.18em] text-[#2563EB]">
-                Testimonials
-              </p>
-              <h2 className="mt-4 text-3xl font-black tracking-tight text-[#1E293B] dark:text-slate-100 sm:text-4xl">
-                Trusted by clinical teams
-              </h2>
-            </motion.div>
-
-            <div className="mt-14 grid gap-6 md:grid-cols-3">
-              {[
-                {
-                  quote: "Clinical Insight has transformed our preventive cardiometabolic screening workflow. What used to take 10 minutes now takes under 30 seconds.",
-                  author: "Dr. Sarah Chen",
-                  role: "Cardiologist, St. Mary\u2019s Hospital",
-                },
-                {
-                  quote: "The explainable AI reports are a game-changer for patient consultations. I can show patients exactly what is driving their risk score.",
-                  author: "Dr. James Okonkwo",
-                  role: "Endocrinologist, University Medical Center",
-                },
-                {
-                  quote: "Our clinic reduced high-risk patient backlog by 40% in three months. The longitudinal tracking helps us prioritize interventions effectively.",
-                  author: "Lisa Torres",
-                  role: "Lead Nurse Practitioner, HealthFirst Clinic",
-                },
-              ].map((testimonial, index) => (
-                <motion.div
-                  key={testimonial.author}
-                  className="rounded-2xl bg-white dark:bg-slate-900/40 border border-transparent dark:border-slate-850/50 p-8 shadow-sm ring-1 ring-slate-200/70 dark:ring-slate-800"
-                  variants={fadeUp}
-                  initial="hidden"
-                  whileInView="visible"
-                  viewport={{ once: true, amount: 0.25 }}
-                  transition={{ duration: 0.35, delay: index * 0.08 }}
-                >
-                  <MessageSquare className="h-8 w-8 text-blue-300 dark:text-blue-600 mb-4" aria-hidden="true" />
-                  <blockquote className="text-sm leading-7 text-slate-600 dark:text-slate-400 italic">
-                    &ldquo;{testimonial.quote}&rdquo;
-                  </blockquote>
-                  <div className="mt-6 flex items-center gap-1">
-                    {[...Array(5)].map((_, i) => (
-                      <Star key={i} className="h-4 w-4 fill-amber-400 text-amber-400" aria-hidden="true" />
-                    ))}
-                  </div>
-                  <div className="mt-4">
-                    <p className="text-sm font-black text-[#1E293B] dark:text-slate-100">
-                      {testimonial.author}
-                    </p>
-                    <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-                      {testimonial.role}
-                    </p>
-                  </div>
-                </motion.div>
-              ))}
-            </div>
-          </div>
-        </section>
-
-        {/* Section 3: FAQ Accordion */}
+        {/* FAQ */}
         <section
           id="faq"
-          className="px-5 py-20 sm:px-6 lg:px-8 border-b border-slate-100 dark:border-slate-800 bg-slate-50/30 dark:bg-slate-900/10"
+          className="px-5 py-20 sm:px-6 lg:px-8 border-b border-slate-100 dark:border-slate-800 bg-slate-50/40 dark:bg-slate-900/20"
         >
           <div className="mx-auto max-w-4xl">
-            <motion.div
-              className="text-center mb-14"
-              variants={fadeUp}
-              initial="hidden"
-              whileInView="visible"
-              viewport={{ once: true, amount: 0.3 }}
-              transition={{ duration: 0.4 }}
-            >
+            <div className="text-center mb-12">
               <p className="text-sm font-black uppercase tracking-[0.18em] text-[#2563EB]">
                 FAQ
               </p>
               <h2 className="mt-4 text-3xl font-black tracking-tight text-[#1E293B] dark:text-slate-100 sm:text-4xl">
                 Frequently Asked Questions
               </h2>
-              <p className="mt-4 text-base text-slate-600 dark:text-slate-400">
-                Quick answers regarding data security, exports, and clinical
-                logic.
+              <p className="mt-4 text-base text-slate-600 dark:text-slate-300">
+                Answers verified directly against the repository documentation
+                and implementation.
               </p>
-            </motion.div>
+            </div>
 
             <div className="space-y-4">
-              {[
-                {
-                  q: "Is data encrypted?",
-                  a: "Yes. All patient health information (PHI) is encrypted both in transit (TLS 1.3) and at rest (AES-256). Our platform is fully HIPAA and SOC2 compliant, ensuring the highest standards of data security.",
-                },
-                {
-                  q: "Can I export reports as PDFs?",
-                  a: "Absolutely. With a single click, clinicians can export comprehensive risk summaries, patient smart goals, and longitudinal trend reports as clean, professional PDFs for EHR integration or patient sharing.",
-                },
-                {
-                  q: "How does the engine calculate risk?",
-                  a: "The risk modeling engine analyzes key clinical markers including HbA1c, BMI, blood pressure, and age using predictive algorithms validated against peer-reviewed cardiometabolic datasets. It highlights the primary factors driving the risk score to assist in clinical decision-making.",
-                },
-                {
-                  q: "What integrations do you support?",
-                  a: "Clinical Insight offers REST API access for EHR integration, PDF report exports, and CSV data import/export. We are actively building native integrations with Epic and Cerner.",
-                },
-                {
-                  q: "Is there a mobile app available?",
-                  a: "Our platform is fully responsive and optimized for tablet use during patient consultations. A dedicated mobile application for iOS and Android is currently in development.",
-                },
-                {
-                  q: "How long does implementation take?",
-                  a: "Most clinics go from sign-up to full deployment in under 48 hours. Our team provides onboarding support and training materials to ensure a smooth rollout.",
-                },
-              ].map((faq, index) => {
-                const isOpen = openFaqIndex === index;
-                return (
-                  <motion.div
-                    key={index}
-                    className="bg-slate-900/90 dark:bg-slate-900/40 border border-slate-800 rounded-xl overflow-hidden shadow-lg backdrop-blur-sm"
-                    variants={fadeUp}
-                    initial="hidden"
-                    whileInView="visible"
-                    viewport={{ once: true, amount: 0.2 }}
-                    transition={{ duration: 0.35, delay: index * 0.05 }}
-                  >
-                    <button
-                      type="button"
-                      onClick={() => toggleFaq(index)}
-                      className="w-full flex items-center justify-between px-6 py-5 text-left text-white font-bold transition-colors hover:text-blue-400 focus:outline-none focus:text-blue-400 focus:ring-2 focus:ring-blue-500/40"
-                      aria-expanded={isOpen}
-                      aria-controls={`faq-answer-${index}`}
-                    >
-                      <span className="text-base sm:text-lg">{faq.q}</span>
-                      <span className="ml-4 flex-shrink-0 flex items-center justify-center h-8 w-8 rounded-full bg-slate-800/80 border border-slate-700/50 transition-colors group-hover:border-blue-500">
-                        <Plus
-                          className={`h-4 w-4 text-blue-400 transform transition-transform duration-350 ${isOpen ? "rotate-45 text-slate-400" : ""}`}
-                        />
-                      </span>
-                    </button>
-
-                    <div
-                      id={`faq-answer-${index}`}
-                      role="region"
-                      className={`grid transition-[grid-template-rows] duration-300 ease-in-out ${isOpen ? "grid-rows-[1fr]" : "grid-rows-[0fr]"}`}
-                    >
-                      <div className="overflow-hidden">
-                        <div className="px-6 pb-6 text-sm sm:text-base text-slate-300 border-t border-slate-800/50 pt-4 leading-relaxed">
-                          {faq.a}
-                        </div>
-                      </div>
-                    </div>
-                  </motion.div>
-                );
-              })}
+              {faqs.map((faq) => (
+                <StaticFaqItem key={faq.q} question={faq.q}>
+                  {faq.a}
+                </StaticFaqItem>
+              ))}
             </div>
           </div>
         </section>
@@ -1040,9 +459,9 @@ export default function Landing() {
         <div className="mx-auto flex max-w-7xl flex-col gap-8 md:flex-row md:items-center md:justify-between">
           <div>
             <BrandMark />
-            <p className="mt-4 max-w-md text-sm leading-6 text-slate-500 dark:text-slate-400">
-              Copyright 2026 Clinical Insight. Built for clinical decision
-              support, not diagnosis.
+            <p className="mt-4 max-w-md text-sm leading-6 text-slate-600 dark:text-slate-400">
+              Copyright 2026 Clinical Insight Engine. Research prototype for
+              education. Not a medical device.
             </p>
           </div>
 
@@ -1051,7 +470,9 @@ export default function Landing() {
               <a
                 key={link.label}
                 href={link.href}
-                className="text-sm font-bold text-slate-600 dark:text-slate-400 transition-all duration-200 hover:text-[#2563EB] dark:hover:text-blue-400"
+                target={link.external ? "_blank" : undefined}
+                rel={link.external ? "noreferrer" : undefined}
+                className="rounded-lg px-2 py-1 text-sm font-bold text-slate-600 dark:text-slate-400 transition-colors hover:text-[#2563EB] dark:hover:text-blue-400 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-300"
               >
                 {link.label}
               </a>
@@ -1072,7 +493,7 @@ export default function Landing() {
                         ? "noreferrer"
                         : undefined
                     }
-                    className="flex h-10 w-10 items-center justify-center rounded-2xl bg-slate-100 dark:bg-slate-900 text-slate-600 dark:text-slate-400 transition-all duration-200 hover:-translate-y-0.5 hover:bg-[#2563EB] dark:hover:bg-blue-600 hover:text-white dark:hover:text-white"
+                    className="flex h-10 w-10 items-center justify-center rounded-2xl bg-slate-100 dark:bg-slate-900 text-slate-600 dark:text-slate-400 transition-colors hover:bg-[#2563EB] dark:hover:bg-blue-600 hover:text-white dark:hover:text-white focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-300"
                   >
                     <Icon className="h-4 w-4" aria-hidden="true" />
                   </a>
