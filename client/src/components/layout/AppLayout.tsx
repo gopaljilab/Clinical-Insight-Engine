@@ -82,7 +82,8 @@ export function AppLayout({ children }: AppLayoutProps) {
   const handleSignOut = async () => {
     setIsSigningOut(true);
     try {
-      await ApiClient.post("/api/auth/logout");
+      await ApiClient.post("/api/auth/logout").catch(() => {});
+      localStorage.removeItem("dev_mock_user");
       queryClient.clear();
     } finally {
       setIsSigningOut(false);

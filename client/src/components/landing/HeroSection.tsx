@@ -1,6 +1,11 @@
 import React from "react";
 import { motion } from "framer-motion";
 import { ArrowRight, ChevronDown, LineChart } from "lucide-react";
+import {
+  AnimasterAmbientGlow,
+  AnimasterBlurReveal,
+  VengeanceRadialGlowButton,
+} from "@/components/premium";
 
 const fadeUp = {
   hidden: { opacity: 0, y: 18 },
@@ -139,11 +144,16 @@ function DashboardPreview() {
 
 interface HeroSectionProps {
   onLogin?: () => void;
+  dashboardPreview?: React.ReactNode;
 }
 
-export default function HeroSection({ onLogin }: HeroSectionProps) {
+export default function HeroSection({
+  onLogin,
+  dashboardPreview,
+}: HeroSectionProps) {
   return (
-    <section className="relative overflow-hidden px-5 py-20 sm:px-6 lg:px-8 lg:py-24">
+    <section className="relative isolate overflow-hidden px-5 py-20 sm:px-6 lg:px-8 lg:py-24">
+      <AnimasterAmbientGlow variant="medical-blue" />
       <div
         className="absolute left-1/2 top-12 h-72 w-72 -translate-x-1/2 rounded-full bg-blue-300/20 blur-3xl"
         aria-hidden="true"
@@ -167,22 +177,28 @@ export default function HeroSection({ onLogin }: HeroSectionProps) {
             </span>
           </div>
 
-          <h1 className="max-w-4xl text-4xl font-black leading-[1.15] tracking-tight text-[#1E293B] dark:text-slate-100 sm:text-5xl lg:text-6xl">
-            AI-Driven Preventive Diabetes Risk Assessment
-          </h1>
+          <AnimasterBlurReveal
+            text="AI-Driven Preventive Diabetes Risk Assessment"
+            as="h1"
+            className="max-w-4xl text-4xl font-black leading-[1.15] tracking-tight text-[#1E293B] dark:text-slate-100 sm:text-5xl lg:text-6xl"
+          />
           <p className="mt-6 max-w-2xl text-lg leading-8 text-slate-600 dark:text-slate-400 sm:text-xl">
             Empower your clinic with instant, data-backed patient risk
             models to detect diabetes before symptoms appear.
           </p>
 
           <div className="mt-9 flex flex-col gap-4 sm:flex-row">
-            <a
-              href="mailto:support@clinicalinsight.org"
-              className="inline-flex items-center justify-center gap-2 rounded-2xl bg-[#2563EB] px-7 py-4 text-base font-black text-white shadow-xl shadow-blue-600/20 transition-all duration-200 hover:-translate-y-0.5 hover:scale-[1.02] hover:bg-blue-700 hover:shadow-2xl hover:shadow-blue-600/30 focus:outline-none focus:ring-4 focus:ring-blue-200"
+            <VengeanceRadialGlowButton
+              type="button"
+              onClick={() => {
+                window.location.href = "mailto:support@clinicalinsight.org";
+              }}
+              size="lg"
+              className="rounded-2xl px-7 py-4 text-base font-black text-white bg-[#2563EB]"
             >
               Request a Demo
               <ArrowRight className="h-5 w-5" aria-hidden="true" />
-            </a>
+            </VengeanceRadialGlowButton>
             <a
               href="#features"
               className="inline-flex items-center justify-center gap-2 rounded-2xl border border-slate-300 dark:border-slate-800 bg-white/80 dark:bg-slate-900/80 px-7 py-4 text-base font-black text-[#1E293B] dark:text-slate-200 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-[#2563EB] hover:text-[#2563EB] hover:shadow-lg focus:outline-none focus:ring-4 focus:ring-blue-100"
@@ -228,7 +244,7 @@ export default function HeroSection({ onLogin }: HeroSectionProps) {
           animate="visible"
           transition={{ duration: 0.5, delay: 0.1, ease: "easeOut" }}
         >
-          <DashboardPreview />
+          {dashboardPreview ?? <DashboardPreview />}
         </motion.div>
       </div>
 

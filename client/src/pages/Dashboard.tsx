@@ -23,6 +23,10 @@ import {
   loadAssessmentDraft,
   clearAssessmentDraft,
 } from "@/utils/assessmentDrafts";
+import {
+  VengeanceRadialGlowButton,
+  VengeanceSpotlightCard,
+} from "@/components/premium";
 const formSchema = insertAssessmentSchema.pick({
   patientName: true,
   gender: true,
@@ -298,15 +302,16 @@ export default function Dashboard() {
                 {stats.map((stat) => {
                   const Icon = stat.icon;
                   return (
-                    <div
+                    <VengeanceSpotlightCard
                       key={stat.label}
-                      className="rounded-2xl border border-border bg-card p-4 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md hover:shadow-blue-500">
+                      className="rounded-2xl border border-border bg-card p-4 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md hover:shadow-blue-500"
+                    >
                       <div className="mb-3 flex h-9 w-9 items-center justify-center rounded-xl bg-blue-50 dark:bg-blue-950 text-blue-600 dark:text-blue-400">
                         <Icon className="h-5 w-5" />
                       </div>
                       <p className="text-lg font-black text-foreground">{stat.value}</p>
                       <p className="mt-1 text-xs font-bold uppercase tracking-[0.12em] text-slate-400 dark:text-slate-500">{stat.label}</p>
-                    </div>
+                    </VengeanceSpotlightCard>
                   );
                 })}
                 <a
@@ -690,9 +695,10 @@ export default function Dashboard() {
                   >
                     Reset Form
                   </button>
-                  <button
+                  <VengeanceRadialGlowButton
                     type="submit"
                     disabled={isPending || result !== null || Object.keys(errors).length > 0}
+                    size="lg"
                     className="w-full md:w-auto px-8 py-4 rounded-xl font-bold text-lg border border-blue-800 text-white bg-blue-700 shadow-sm hover:bg-blue-800 disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-200 flex items-center justify-center gap-2"
                   >
                     {isPending ? (
@@ -706,7 +712,7 @@ export default function Dashboard() {
                         Run Risk Assessment
                       </>
                     )}
-                  </button>
+                  </VengeanceRadialGlowButton>
                 </div>
               </form>
             </div>

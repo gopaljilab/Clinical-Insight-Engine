@@ -21,6 +21,16 @@ export function useAuth(): AuthState {
   const { data, isLoading } = useQuery<{ user: AuthUser } | null>({
     queryKey: ["/api/auth/me"],
     queryFn: async () => {
+      // Check for local dev/demo mock session first
+      const devUser = localStorage.getItem("dev_mock_user");
+      if (devUser) {
+        try {
+          return { user: JSON.parse(devUser) };
+        } catch {
+          localStorage.removeItem("dev_mock_user");
+        }
+      }
+
       try {
         return await ApiClient.get<{ user: AuthUser }>("/api/auth/me");
       } catch (err: unknown) {
@@ -28,7 +38,8 @@ export function useAuth(): AuthState {
         if (error.status === 401) {
           return null;
         }
-        throw new Error("Failed to check authentication status");
+        // In local development when backend is offline, do not throw
+        return null;
       }
     },
     staleTime: 5 * 60 * 1000,

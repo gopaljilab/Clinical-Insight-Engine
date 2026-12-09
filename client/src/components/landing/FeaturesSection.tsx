@@ -1,6 +1,7 @@
 import React from "react";
 import { motion } from "framer-motion";
 import { Activity, LineChart, Workflow } from "lucide-react";
+import { VengeanceSpotlightCard } from "@/components/premium";
 
 const fadeUp = {
   hidden: { opacity: 0, y: 18 },
@@ -60,25 +61,26 @@ export default function FeaturesSection() {
           {featureCards.map((feature, index) => {
             const Icon = feature.icon;
             return (
-              <motion.article
+              <motion.div
                 key={feature.title}
-                className="group rounded-2xl bg-white dark:bg-slate-900/40 border border-transparent dark:border-slate-850/50 p-8 shadow-sm shadow-slate-900/5 transition-all duration-200 hover:-translate-y-1 hover:shadow-2xl hover:shadow-blue-950/10"
                 variants={fadeUp}
                 initial="hidden"
                 whileInView="visible"
                 viewport={{ once: true, amount: 0.25 }}
                 transition={{ duration: 0.35, delay: index * 0.08 }}
               >
-                <div className="mb-6 flex h-12 w-12 items-center justify-center rounded-2xl bg-blue-50 dark:bg-blue-950/40 text-[#2563EB] transition-all duration-200 group-hover:scale-105 group-hover:bg-[#2563EB] group-hover:text-white">
-                  <Icon className="h-6 w-6" aria-hidden="true" />
-                </div>
-                <h3 className="text-xl font-black text-[#1E293B] dark:text-slate-100">
-                  {feature.title}
-                </h3>
-                <p className="mt-4 leading-7 text-slate-600 dark:text-slate-400">
-                  {feature.description}
-                </p>
-              </motion.article>
+                <VengeanceSpotlightCard className="group h-full rounded-2xl bg-white dark:bg-slate-900/40 border border-transparent dark:border-slate-850/50 p-8 shadow-sm shadow-slate-900/5 transition-all duration-200 hover:-translate-y-1 hover:shadow-2xl hover:shadow-blue-950/10">
+                  <div className="mb-6 flex h-12 w-12 items-center justify-center rounded-2xl bg-blue-50 dark:bg-blue-950/40 text-[#2563EB] transition-all duration-200 group-hover:scale-105 group-hover:bg-[#2563EB] group-hover:text-white">
+                    <Icon className="h-6 w-6" aria-hidden="true" />
+                  </div>
+                  <h3 className="text-xl font-black text-[#1E293B] dark:text-slate-100">
+                    {feature.title}
+                  </h3>
+                  <p className="mt-4 leading-7 text-slate-600 dark:text-slate-400">
+                    {feature.description}
+                  </p>
+                </VengeanceSpotlightCard>
+              </motion.div>
             );
           })}
         </div>
