@@ -2,6 +2,31 @@
 
 Migration `0007_patient_portal_access.sql` enables and forces row-level security on `assessments`. The server uses an application database role without `SUPERUSER` or `BYPASSRLS`. Production startup checks that PostgreSQL applies RLS to that role.
 
+## Production database setup
+
+Use the migration role to apply the journal on a journal-managed database. On an existing database provisioned outside the journal, verify the existing schema before applying `migrations/0007_patient_portal_access.sql` in a transaction. The [deployment guide](../production-deployment.md#patient-portal-upgrade) describes both paths.
+
+Create the backend login separately from the migration role. In a `psql` session authenticated as the migration role, set its password with the interactive prompt.
+
+```sql
+CREATE ROLE cie_app LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION;
+\password cie_app
+```
+
+Apply [the backend grants](../../script/grant-app-database-access.sql) with the migration role after the migration. The grants cover the app's own tables and sequences. For installations that enable RLS on every table, the script adds role-specific policies needed for sessions, authentication, and other server operations. The assessment policies continue to use the authenticated request scope.
+
+```sh
+psql "$CIE_MIGRATION_URL" -v ON_ERROR_STOP=1 --single-transaction -f script/grant-app-database-access.sql
+```
+
+Set the backend service's `DATABASE_URL` to the `cie_app` login and verify the connection before redeploying. On Supabase's shared session pooler, use `cie_app.<project-ref>` as the connection username. Keep the migration credentials separate from the backend's environment.
+
+```sql
+SELECT current_user, row_security_active('public.assessments'::regclass);
+```
+
+The runtime connection should return `cie_app` and `true`.
+
 ## Request and worker scope
 
 The application places the authenticated account ID, email, and role in transaction-local PostgreSQL settings. The Express request and its repository operations share that transaction through AsyncLocalStorage. A successful response waits for the commit. An unsuccessful response or disconnected request rolls back. Queue workers establish the assessment owner's scope when they save a result.
