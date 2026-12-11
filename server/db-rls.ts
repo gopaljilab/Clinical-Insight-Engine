@@ -1,136 +1,42 @@
-import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres";
-import pg from "pg";
+import { sql } from "drizzle-orm";
+import { drizzle } from "drizzle-orm/node-postgres";
 import * as schema from "@shared/schema";
-import { getPool, dbRlsStorage } from "./db";
-import { logger } from "./logger";
+import { dbRlsStorage, getPool, type DatabaseTransaction } from "./db";
 
 export interface RlsUserContext {
   userId: string;
   email: string;
   role: string;
-  patientName?: string;
 }
 
-const rlsStorage = dbRlsStorage;
+let activeTransactions = 0;
 
-// ── Active RLS client tracking ───────────────────────
-// Tracks every checked-out client so they can be drained during shutdown.
-const activeRlsClients = new Set<pg.PoolClient>();
-
-export function getRlsDb(): NodePgDatabase<typeof schema> | undefined {
-  return dbRlsStorage.getStore();
-}
-
-/**
- * Register an RLS client for tracking. Called by createRlsClient.
- */
-export function registerRlsClient(client: pg.PoolClient): void {
-  activeRlsClients.add(client);
-}
-
-/**
- * Unregister an RLS client. Called when the client is released.
- */
-export function unregisterRlsClient(client: pg.PoolClient): void {
-  activeRlsClients.delete(client);
-}
-
-/**
- * Return the number of currently active (checked-out) RLS clients.
- */
-export function getActiveRlsCount(): number {
-  return activeRlsClients.size;
-}
-
-/**
- * Return pool utilisation metrics for observability and health checks.
- */
-export function getPoolMetrics(): {
-  activeRlsClients: number;
-  totalConnections: number;
-  idleConnections: number;
-  waitingClients: number;
-} {
+export function getPoolMetrics() {
   const pool = getPool();
   return {
-    activeRlsClients: activeRlsClients.size,
+    activeRlsClients: activeTransactions,
     totalConnections: pool.totalCount,
     idleConnections: pool.idleCount,
     waitingClients: pool.waitingCount,
   };
 }
 
-/**
- * Gracefully release all tracked RLS clients. Called during shutdown
- * before the pool itself is closed.
- */
-export async function drainRlsClients(): Promise<void> {
-  const count = activeRlsClients.size;
-  if (count === 0) return;
-
-  logger.info({ activeRlsClients: count }, "Draining RLS clients…");
-
-  const timeout = 10_000;
-  const drainStart = Date.now();
-
-  for (const client of activeRlsClients) {
+export async function withRlsTransaction<T>(
+  identity: RlsUserContext,
+  work: (tx: DatabaseTransaction) => Promise<T>,
+): Promise<T> {
+  const db = drizzle(getPool(), { schema });
+  return db.transaction(async (tx: DatabaseTransaction) => {
+    activeTransactions++;
     try {
-      client.release();
-    } catch (err) {
-      logger.error({ err }, "Error releasing RLS client during drain");
+      await tx.execute(sql`
+        SELECT set_config('app.current_user_id', ${identity.userId}, true),
+          set_config('app.current_user_email', ${identity.email}, true),
+          set_config('app.current_user_role', ${identity.role.toUpperCase()}, true)
+      `);
+      return await dbRlsStorage.run(tx, work, tx);
+    } finally {
+      activeTransactions--;
     }
-  }
-  activeRlsClients.clear();
-
-  const elapsed = Date.now() - drainStart;
-  if (elapsed >= timeout) {
-    logger.warn({ elapsedMs: elapsed }, "RLS client drain may have timed out");
-  } else {
-    logger.info({ count, elapsedMs: elapsed }, "RLS clients drained");
-  }
-}
-
-export async function createRlsClient(context: RlsUserContext): Promise<{
-  db: NodePgDatabase<typeof schema>;
-  client: pg.PoolClient;
-}> {
-  const pool = getPool();
-  const client = await pool.connect();
-
-  try {
-    await client.query(
-      "SELECT set_config('app.current_user_id', $1, true)",
-      [context.userId],
-    );
-    await client.query(
-      "SELECT set_config('app.current_user_email', $1, true)",
-      [context.email],
-    );
-    await client.query(
-      "SELECT set_config('app.current_user_role', $1, true)",
-      [context.role],
-    );
-    if (context.patientName) {
-      await client.query(
-        "SELECT set_config('app.current_user_patient_name', $1, true)",
-        [context.patientName],
-      );
-    }
-  } catch (err) {
-    client.release();
-    throw err;
-  }
-
-  // Track this client so it can be drained on shutdown
-  registerRlsClient(client);
-
-  const db = drizzle(client, { schema });
-  return { db, client };
-}
-
-export function runWithRlsDb<T>(
-  db: NodePgDatabase<typeof schema>,
-  fn: () => T,
-): T {
-  return dbRlsStorage.run(db, fn);
+  });
 }

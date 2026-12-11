@@ -1,10 +1,13 @@
 import React from 'react';
 import { useAuth } from "@/hooks/use-auth";
-import AdminDashboard from "./AdminDashboard";
-import NurseDashboard from "./NurseDashboard";
-import Dashboard from "./Dashboard";
 import { Loader2 } from "lucide-react";
 import { AppLayout } from "@/components/layout/AppLayout";
+
+const AdminDashboard = React.lazy(() => import("./AdminDashboard"));
+
+const NurseDashboard = React.lazy(() => import("./NurseDashboard"));
+
+const Dashboard = React.lazy(() => import("./Dashboard"));
 
 export default function RoleRouter() {
   const { user, isLoading } = useAuth();

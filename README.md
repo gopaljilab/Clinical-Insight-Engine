@@ -33,7 +33,7 @@
 </div>
 
 <p align="center">
-  A full-stack clinical decision support system that surfaces <strong>early diabetes risk signals</strong> from routine patient data.<br />
+  A full-stack research prototype for exploring <strong>interpretable diabetes scores</strong> with synthetic data.<br />
   Combines an <strong>interpretable ML model</strong> with a <strong>modern React frontend</strong>, presenting results tailored for both <strong>clinicians</strong> and <strong>patients</strong>.
 </p>
 
@@ -274,7 +274,7 @@ docker compose up
 This command will:
 * Spin up a PostgreSQL 16 database container with persistent storage.
 * Build the app container including Node.js 20 and a Python 3 virtual environment with all scikit-learn/pandas dependencies.
-* Wait for the database to be healthy, then run migrations (`npm run db:push`).
+* Wait for the database to be healthy, then run migrations (`npm run db:migrate`).
 * Automatically seed the database with sample clinical assessments (in development mode).
 * Launch the full-stack server with live-reloading (HMR) enabled.
 
@@ -424,7 +424,7 @@ DATABASE_URL=postgresql://postgres:postgres@localhost:5432/clinical_insight_engi
 Push the database schema:
 
 ```bash
-npm run db:push
+npm run db:migrate
 ```
 
 > The server runs a **PostgreSQL preflight check** on startup. If you see `Database startup check failed`, verify that:
@@ -824,7 +824,7 @@ py analyze.py predict_file patient.json
 <details>
 <summary><strong>"Database startup check failed"</strong></summary>
 
-- Run `npm run db:push` to create/update the required tables
+- Run `npm run db:migrate` to create/update the required tables
 - Verify your `.env` file is in the project root (not inside `server/` or `client/`)
 
 </details>

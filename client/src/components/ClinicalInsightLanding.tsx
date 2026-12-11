@@ -35,7 +35,6 @@ const navLinks = [
 ];
 
 const trustBadges = [
-  { icon: ShieldCheck, label: "HIPAA Compliant" },
   { icon: LockKeyhole, label: "GDPR Secure" },
   { icon: CheckCircle2, label: "SOC2 Type II" },
 ];

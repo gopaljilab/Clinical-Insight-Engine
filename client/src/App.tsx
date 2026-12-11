@@ -8,30 +8,30 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
 import NotFound from "@/pages/not-found";
 import Landing from "./pages/Landing";
-import Dashboard from "./pages/Dashboard";
-import History from "./pages/History";
-import Analytics from "./pages/Analytics";
-import AdminDashboard from "./pages/AdminDashboard";
-import ProgressTracking from "./pages/ProgressTracking";
-import Settings from "./pages/Settings";
-import RoleRouter from "./pages/RoleRouter";
 
+const History = React.lazy(() => import("./pages/History"));
+const Analytics = React.lazy(() => import("./pages/Analytics"));
+const AdminDashboard = React.lazy(() => import("./pages/AdminDashboard"));
+const ProgressTracking = React.lazy(() => import("./pages/ProgressTracking"));
+const Settings = React.lazy(() => import("./pages/Settings"));
+const RoleRouter = React.lazy(() => import("./pages/RoleRouter"));
+const LoginPage = React.lazy(() => import("./pages/LoginPage"));
+const ForgotPassword = React.lazy(() => import("./pages/ForgotPassword"));
+const ResetPassword = React.lazy(() => import("./pages/ResetPassword"));
+const PrivacyPolicy = React.lazy(() => import("./pages/PrivacyPolicy"));
+const Terms = React.lazy(() => import("./pages/Terms"));
+const MyHealth = React.lazy(() => import("./pages/MyHealth"));
+const PatientLogin = React.lazy(() => import("./pages/PatientLogin"));
 const ImportData = React.lazy(() => import("./pages/ImportData"));
 const ModelMonitoring = React.lazy(() => import("./pages/ModelMonitoring"));
 const CounterfactualAnalysis = React.lazy(() => import("./pages/CounterfactualAnalysis"));
 const CohortDiscovery = React.lazy(() => import("./pages/CohortDiscovery"));
 
-import LoginPage from "./pages/LoginPage";
-import ForgotPassword from "./pages/ForgotPassword";
-import ResetPassword from "./pages/ResetPassword";
-import PrivacyPolicy from "./pages/PrivacyPolicy";
-import Terms from "./pages/Terms";
-import MyHealth from "./pages/MyHealth";
-import PatientLogin from "./pages/PatientLogin";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { LoadingScreen } from "./components/LoadingScreen";
 import { ThemeProvider } from "./components/ThemeProvider";
 import { fetchCsrfToken } from "./lib/apiClient";
+import { purgeLegacyAssessmentDrafts } from "./utils/assessmentDrafts";
 import { Loader2 } from "lucide-react";
 import "./i18n";
 
@@ -123,6 +123,7 @@ function Router() {
 }
 function App() {
   useEffect(() => {
+    purgeLegacyAssessmentDrafts();
     fetchCsrfToken().catch(() => {});
   }, []);
 

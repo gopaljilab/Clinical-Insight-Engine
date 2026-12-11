@@ -115,10 +115,7 @@ export default function MyHealth() {
   }
 
   async function handleLogout() {
-    await fetch("/api/patient/auth/logout", {
-      method: "POST",
-      credentials: "include",
-    });
+    await ApiClient.post("/api/patient/auth/logout");
     navigate("/patient-login");
   }
 

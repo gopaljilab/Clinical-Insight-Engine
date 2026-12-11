@@ -1,151 +1,63 @@
 import type { Request, Response, NextFunction } from "express";
-import { createRlsClient, runWithRlsDb, unregisterRlsClient, type RlsUserContext } from "../db-rls";
-import { getDb } from "../db";
-import { patientUsers } from "@shared/schema";
-import { eq } from "drizzle-orm";
-import { logger } from "../logger";
-import pg from "pg";
+import { withRlsTransaction } from "../db-rls";
 
-async function resolvePatientName(userId: string): Promise<string | undefined> {
-  try {
-    const db = getDb();
-    const [patient] = await db
-      .select({ patientName: patientUsers.patientName })
-      .from(patientUsers)
-      .where(eq(patientUsers.id, userId))
-      .limit(1);
-    return patient?.patientName;
-  } catch {
-    return undefined;
-  }
-}
+const rollbackResponse = Symbol("roll back request transaction");
 
-async function extractJwtFromHeader(req: Request): Promise<{ sub: string; email: string; role: string } | null> {
-  const authHeader = req.headers.authorization;
-  if (!authHeader) return null;
+export async function rlsContextMiddleware(req: Request, res: Response, next: NextFunction) {
+  const user = req.jwtUser ?? req.session?.user;
+  if (!user) return next();
+  res.setHeader("Cache-Control", "private, no-store");
 
-  const parts = authHeader.split(" ");
-  if (parts.length !== 2 || parts[0].toLowerCase() !== "bearer") return null;
-
-  const token = parts[1];
-  if (!token || !token.includes(".")) return null;
+  const identity = {
+    userId: "sub" in user ? user.sub : user.id,
+    email: user.email,
+    role: user.role ?? "PROVIDER",
+  };
+  const end = res.end;
+  let sendResponse: (() => void) | undefined;
+  let onClose: (() => void) | undefined;
 
   try {
-    const { verifyToken } = await import("../services/auth/tokenValidator");
-    const result = verifyToken(token);
-    if (result.valid && result.payload) {
-      return {
-        sub: result.payload.sub,
-        email: result.payload.email,
-        role: result.payload.role ?? "provider",
-      };
-    }
-  } catch {
-    // Ignore invalid tokens
-  }
-
-  return null;
-}
-
-export async function rlsContextMiddleware(
-  req: Request,
-  res: Response,
-  next: NextFunction,
-) {
-  let context: RlsUserContext | undefined;
-
-  if (req.session?.user) {
-    context = {
-      userId: req.session.user.id,
-      email: req.session.user.email,
-      role: req.session.user.role ?? "provider",
-    };
-  } else if (req.jwtUser) {
-    context = {
-      userId: req.jwtUser.sub,
-      email: req.jwtUser.email,
-      role: req.jwtUser.role ?? "provider",
-    };
-    if (context.role === "PATIENT") {
-      context.patientName = await resolvePatientName(context.userId);
-    }
-  }
-
-  if (!context) {
-    const jwtPayload = await extractJwtFromHeader(req);
-    if (jwtPayload) {
-      context = {
-        userId: jwtPayload.sub,
-        email: jwtPayload.email,
-        role: jwtPayload.role,
-      };
-      if (context.role === "PATIENT") {
-        context.patientName = await resolvePatientName(context.userId);
+    await withRlsTransaction(identity, () => new Promise<void>((resolve, reject) => {
+      if (res.destroyed) {
+        reject(rollbackResponse);
+        return;
       }
-    }
-  }
 
-  const authUser = (req).authenticatedUser as any;
-  if (!context && authUser) {
-    context = {
-      userId: authUser.id,
-      email: authUser.email,
-      role: authUser.role ?? "provider",
-    };
-  }
-
-  if (!context) {
-    return next();
-  }
-
-  let client: pg.PoolClient | null = null;
-
-  try {
-    const rls = await createRlsClient(context);
-    client = rls.client;
-
-    let released = false;
-    const releaseClient = () => {
-      if (released) return;
-      released = true;
-      if (client) {
-        try {
-          client.release();
-          unregisterRlsClient(client);
-        } catch (err) {
-          logger.error({ err }, "Failed to release RLS database client");
+      // Commit before sending a successful response. A failed or abandoned
+      // request rolls back before the connection returns to the pool.
+      onClose = () => reject(rollbackResponse);
+      res.once("close", onClose);
+      res.end = ((...args: Parameters<Response["end"]>) => {
+        if (!sendResponse) {
+          sendResponse = () => { Reflect.apply(end, res, args); };
+          if (res.statusCode >= 400) reject(rollbackResponse);
+          else resolve();
         }
-        client = null;
+        return res;
+      }) as Response["end"];
+
+      next();
+    }));
+  } catch (error) {
+    if (error !== rollbackResponse) {
+      res.end = end;
+      if (!res.destroyed) {
+        if (res.headersSent) res.destroy();
+        else {
+          // The route may already have prepared headers for its success body.
+          res.removeHeader("Content-Length");
+          res.removeHeader("Content-Type");
+          res.removeHeader("ETag");
+          next(error);
+        }
       }
-    };
-
-    res.on("finish", releaseClient);
-    res.on("close", releaseClient);
-
-    const safetyTimer = setTimeout(() => {
-      if (!released) {
-        logger.warn("RLS client not released within 30s, forcing release");
-        releaseClient();
-      }
-    }, 30000);
-
-    res.on("close", () => clearTimeout(safetyTimer));
-    res.on("finish", () => clearTimeout(safetyTimer));
-
-    try {
-      runWithRlsDb(rls.db, next);
-    } catch (err) {
-      releaseClient();
-      throw err;
+      return;
     }
-  } catch (err) {
-    if (client) {
-      try {
-        client.release();
-        unregisterRlsClient(client);
-      } catch { /* ignore */ }
-    }
-    logger.error({ err }, "Failed to set up RLS context");
-    next(err);
+  } finally {
+    res.end = end;
+    if (onClose) res.off("close", onClose);
   }
+
+  if (!res.destroyed) sendResponse?.();
 }

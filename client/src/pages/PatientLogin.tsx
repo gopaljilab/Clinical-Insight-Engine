@@ -1,12 +1,12 @@
 import React from 'react';
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { useLocation } from "wouter";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Stethoscope, Eye, EyeOff, ShieldCheck } from "lucide-react";
+import { Stethoscope, Eye, EyeOff } from "lucide-react";
 import { PasswordStrength } from "@/components/auth/PasswordStrength";
 import { ApiClient } from "@/lib/apiClient";
 
@@ -27,6 +27,8 @@ export default function PatientLogin() {
   const [phone, setPhone] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [verificationEmail, setVerificationEmail] = useState<string | null>(null);
+  const [otp, setOtp] = useState("");
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
@@ -54,19 +56,34 @@ export default function PatientLogin() {
     return Object.keys(errors).length === 0;
   }
 
+  function finishSignIn() {
+    if (rememberMe) localStorage.setItem("patient_remember_email", email.trim());
+    else localStorage.removeItem("patient_remember_email");
+    navigate("/my-health");
+  }
+
   async function handleLogin(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
     if (!validateLogin()) return;
     setLoading(true);
     try {
-      await ApiClient.post("/api/patient/auth/login", { email, password });
-      if (rememberMe) {
-        localStorage.setItem("patient_remember_email", email);
-      } else {
-        localStorage.removeItem("patient_remember_email");
+      const response = await ApiClient.requestRaw("/api/patient/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, password }),
+      });
+      const data = await response.json();
+      if (response.status === 403 && data.requiresOTP && data.pendingEmail) {
+        setOtp("");
+        setVerificationEmail(data.pendingEmail);
+        return;
       }
-      navigate("/my-health");
+      if (!response.ok) {
+        setError(response.status === 429 ? "Too many login attempts. Please try again later." : data.message || data.error || "Sign-in failed.");
+        return;
+      }
+      finishSignIn();
     } catch (err: any) {
       if (err?.status === 429) {
         setError("Too many login attempts. Please try again later.");
@@ -84,8 +101,11 @@ export default function PatientLogin() {
     if (!validateRegister()) return;
     setLoading(true);
     try {
-      await ApiClient.post("/api/patient/auth/register", { patientName, email, password, phone: phone || undefined });
-      navigate("/my-health");
+      const result = await ApiClient.post<{ pendingEmail: string }>("/api/patient/auth/register", {
+        patientName, email, password, phone: phone || undefined,
+      });
+      setOtp("");
+      setVerificationEmail(result.pendingEmail);
     } catch (err: any) {
       const msg = err?.message || "";
       if (msg.toLowerCase().includes("email")) {
@@ -95,6 +115,21 @@ export default function PatientLogin() {
       } else {
         setError(msg || "Connection error. Please try again.");
       }
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handleVerification(event: React.FormEvent) {
+    event.preventDefault();
+    if (!verificationEmail || !/^\d{6}$/.test(otp)) return;
+    setError(null);
+    setLoading(true);
+    try {
+      await ApiClient.post("/api/patient/auth/verify-otp", { email: verificationEmail, otp });
+      finishSignIn();
+    } catch (error) {
+      setError(error instanceof Error ? error.message : "Verification failed. Please try again.");
     } finally {
       setLoading(false);
     }
@@ -115,6 +150,23 @@ export default function PatientLogin() {
           <CardDescription>Access your health assessments and recommendations</CardDescription>
         </CardHeader>
         <CardContent className="px-4 sm:px-6">
+          {verificationEmail ? (
+            <form onSubmit={handleVerification} className="space-y-4">
+              <p className="text-sm text-muted-foreground">Enter the six-digit code sent to {verificationEmail}. Sign in again to request a new code.</p>
+              <div className="space-y-2">
+                <Label htmlFor="patient-verification-code">Verification code</Label>
+                <Input id="patient-verification-code" inputMode="numeric" autoComplete="one-time-code"
+                  pattern="[0-9]{6}" maxLength={6} value={otp} required
+                  onChange={(event) => setOtp(event.target.value.replace(/\D/g, ""))} />
+              </div>
+              {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+              <Button type="submit" className="w-full" disabled={otp.length !== 6} isLoading={loading}>Verify email</Button>
+              <Button type="button" variant="outline" className="w-full" disabled={loading} onClick={() => {
+                setVerificationEmail(null);
+                setError(null);
+              }}>Back to sign in</Button>
+            </form>
+          ) : (
           <Tabs defaultValue="login">
             <TabsList className="grid w-full grid-cols-2">
               <TabsTrigger value="login" className="min-h-[44px]">Sign In</TabsTrigger>
@@ -183,7 +235,7 @@ export default function PatientLogin() {
             <TabsContent value="register">
               <form onSubmit={handleRegister} className="mt-4 space-y-5">
                 <div className="space-y-2">
-                  <Label htmlFor="reg-name">Patient Name (as known to your clinician)</Label>
+                  <Label htmlFor="reg-name">Full name</Label>
                   <Input
                     id="reg-name"
                     placeholder="John Doe"
@@ -267,13 +319,10 @@ export default function PatientLogin() {
                 <Button type="submit" className="w-full min-h-[48px] text-base" isLoading={loading}>
                   Create Account
                 </Button>
-                <div className="flex items-center justify-center gap-2 text-xs text-gray-400">
-                  <ShieldCheck className="h-3.5 w-3.5" />
-                  <span>HIPAA compliant • Your data is encrypted and secure</span>
-                </div>
               </form>
             </TabsContent>
           </Tabs>
+          )}
         </CardContent>
       </Card>
     </div>

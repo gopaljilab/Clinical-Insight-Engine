@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
+import { useSearch } from "wouter";
 import { AppLayout } from "@/components/layout/AppLayout";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { EmptyState } from "@/components/EmptyState";
@@ -11,18 +12,13 @@ import { BMIClassificationHelper } from "@/components/BMIClassificationHelper";
 import { useCreateAssessment, useAssessments } from "@/hooks/use-assessments";
 import { Activity, AlertCircle, ArrowLeft, CheckCircle2, HeartPulse, Pencil, Plus, SlidersHorizontal, TrendingUp, UploadCloud, UserCircle, Info, X } from "lucide-react";
 import { api, type AssessmentPreviewResponse, type AssessmentResponse } from "@shared/routes";
-import { insertAssessmentSchema } from "@shared/schema";
+import { insertAssessmentSchema, type Assessment } from "@shared/schema";
 import { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider } from "@/components/ui/tooltip";
 import { SmartFhirConnect } from "@/components/SmartFhirConnect";
 import { MedicalLoader } from "@/components/ui/medical-loader";
 import { useToast } from "@/hooks/use-toast";
 import { useTranslation } from "react-i18next";
 import { ApiClient } from "@/lib/apiClient";
-import {
-  saveAssessmentDraft,
-  loadAssessmentDraft,
-  clearAssessmentDraft,
-} from "@/utils/assessmentDrafts";
 import {
   VengeanceRadialGlowButton,
   VengeanceSpotlightCard,
@@ -92,11 +88,11 @@ export default function Dashboard() {
   const [preview, setPreview] = useState<AssessmentPreviewResponse | null>(null);
   const [previewPending, setPreviewPending] = useState(false);
   const [previewError, setPreviewError] = useState<string | null>(null);
-  const [draftRestored, setDraftRestored] = useState(false);
   const [previewRetry, setPreviewRetry] = useState(0);
   const { mutate: createAssessment, isPending, error } = useCreateAssessment();
   const { toast } = useToast();
   const { t } = useTranslation();
+  const assessmentId = Number(new URLSearchParams(useSearch()).get("assessment"));
 
   const { data: assessmentsData } = useAssessments({ limit: 50 });
   const assessments = assessmentsData?.data ?? [];
@@ -159,17 +155,29 @@ export default function Dashboard() {
     setResult(null);
     setIsEditingInputs(false);
     reset();
-    clearAssessmentDraft();
-    setDraftRestored(false);
   };
+
+  useEffect(() => {
+    if (!Number.isSafeInteger(assessmentId) || assessmentId < 1) return;
+    const controller = new AbortController();
+    const url = api.assessments.getById.path.replace(":id", String(assessmentId));
+    ApiClient.get<Assessment>(url, { signal: controller.signal }).then((assessment) => {
+      if (controller.signal.aborted) return;
+      const inputs = formSchema.parse(assessment);
+      reset(inputs);
+    }).catch(() => {
+      if (!controller.signal.aborted) {
+        toast({ title: "Could not reload assessment", description: "Open the assessment from History and try again.", variant: "destructive" });
+      }
+    });
+    return () => controller.abort();
+  }, [assessmentId, reset, toast]);
 
   const onSubmit = (data: AssessmentFormData) => {
     createAssessment(data, {
       onSuccess: (created) => {
         setResult(created);
         setIsEditingInputs(false);
-        clearAssessmentDraft();
-        setDraftRestored(false);
         window.scrollTo({ top: 0, behavior: "smooth" });
       },
     });
@@ -219,23 +227,6 @@ export default function Dashboard() {
     return { label: "High Risk", bg: "bg-rose-50 text-rose-700 border border-rose-100 dark:bg-rose-950/20 dark:text-rose-300 dark:border-rose-900/30" };
   }, [watchedValues.hba1cLevel]);
 
-  // Load draft from localStorage on mount and populate form with reset(draft)
-  useEffect(() => {
-    try {
-      const record = loadAssessmentDraft();
-      if (record?.data) {
-        reset(record.data as any);
-        setDraftRestored(true);
-      }
-    } catch {
-      toast({
-        title: "Draft restore failed",
-        description: "Could not restore your previous draft. The data may be corrupted.",
-        variant: "destructive",
-      });
-    }
-  }, [reset, toast]);
-
   const previewPayloadKey = useMemo(
     () => (parsedForPreview.success ? JSON.stringify(parsedForPreview.data) : null),
     [parsedForPreview],
@@ -276,27 +267,6 @@ export default function Dashboard() {
       clearTimeout(timeout);
     };
   }, [previewPayloadKey, showFullWidthResult, previewRetry]);
-
-  // Autosave draft on form changes (debounced every 5 seconds)
-  const formData = watch();
-  useEffect(() => {
-    if (result && !isEditingInputs) return;
-    if (
-      formData &&
-      (formData.patientName ||
-        formData.age !== undefined ||
-        formData.bmi !== undefined ||
-        formData.hba1cLevel !== undefined ||
-        formData.bloodGlucoseLevel !== undefined ||
-        formData.hypertension ||
-        formData.heartDisease)
-    ) {
-      const timer = setTimeout(() => {
-        saveAssessmentDraft(formData as any);
-      }, 5000);
-      return () => clearTimeout(timer);
-    }
-  }, [formData, result]);
 
   return (
     <ErrorBoundary>
@@ -497,23 +467,6 @@ export default function Dashboard() {
                     >
                       <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
                       Back to Result
-                    </button>
-                  </div>
-                )}
-
-                {draftRestored && (
-                  <div className="mb-5 p-3.5 bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800 rounded-xl flex items-center justify-between text-blue-700 dark:text-blue-300">
-                    <div className="flex items-center gap-2 text-sm font-medium">
-                      <Info className="w-4 h-4 shrink-0" />
-                      <span>Draft restored from your last session</span>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setDraftRestored(false)}
-                      className="p-1 rounded-lg hover:bg-blue-100 dark:hover:bg-blue-900/50 text-blue-500 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-200 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
-                      aria-label="Dismiss banner"
-                    >
-                      <X className="w-4 h-4" />
                     </button>
                   </div>
                 )}
@@ -1007,7 +960,7 @@ export default function Dashboard() {
 
                     <div className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/40 p-6 text-center">
                       <p className="text-xs font-bold uppercase tracking-[0.12em] text-[#64748B] dark:text-slate-400">
-                        {preview.prediction_method === "ml_model" ? "Model probability (not calibrated clinical certainty)" : preview.prediction_method === "rule_based" ? "Rule-based estimate" : "Risk score (method unavailable)"}
+                        {preview.prediction_method === "ml_model" ? "Synthetic-data model score" : preview.prediction_method === "rule_based" ? "Rule-based estimate" : "Risk score (method unavailable)"}
                       </p>
                       <p className="mt-2 text-5xl font-black text-[#0F172A] dark:text-slate-100 tabular-nums">
                         {Number.isFinite(preview.riskScore) ? `${preview.riskScore.toFixed(1)}%` : "N/A"}
@@ -1018,7 +971,7 @@ export default function Dashboard() {
                     </div>
 
                     <p className="text-xs leading-5 text-[#64748B] dark:text-slate-400">
-                      Research/prototype decision-support tool only. This estimate is not a diagnosis and does not replace professional medical assessment. Optional insulin and skin thickness default to cohort baselines when left blank.
+                      Research/prototype decision-support tool only. This estimate is not a diagnosis and does not replace professional medical assessment. The model uses fixed sample values for insulin and skin thickness when those fields are blank.
                     </p>
 
                     <div>

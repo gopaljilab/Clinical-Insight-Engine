@@ -1,20 +1,11 @@
-# Clinical Validation Guidelines
+# Clinical validation
 
-## Model Performance & Sensitivity
+The bundled diabetes model was trained on synthetic records for educational and research demonstrations. Internal test metrics and successful model inference establish software behavior. A clinical deployment would require a validated model, independently evaluated before use with patients.
 
-The Predictive Diabetes & Cardiovascular Risk model must undergo regular clinical validation to ensure real-world efficacy.
+## Future validation protocol
 
-### Core Metrics Target
-- **Sensitivity (Recall):** > 85% (Crucial for preventing false negatives in high-risk patients)
-- **Specificity:** > 75%
-- **AUROC:** > 0.82
+1. Define the intended population, outcome, time horizon, and decision thresholds before evaluation.
+2. Measure discrimination and calibration on independent cohorts with observed outcomes. Report uncertainty and performance at each proposed decision threshold.
+3. Analyze subgroup performance and the effects of missing inputs. Evaluate the consequences of using the model in the intended care workflow.
 
-## Evaluation Protocols
-1. **Retrospective Cohort Testing:** The model is tested against anonymized historical datasets to verify its predictive power over a 5-year horizon.
-2. **Sub-population Fairness:** Predictions must be validated across varying demographics (age buckets, gender) to ensure there is no statistical bias penalizing specific cohorts.
-
-## Documentation of Heuristics
-If the primary ML model is unavailable, the system falls back to a deterministic heuristic. This rule-based fallback utilizes standard clinical thresholds (e.g., BMI > 30 AND HbA1c > 6.5 = High Risk). All fallback events must be flagged in the UI so the clinician is aware.
-
-> [!CAUTION]
-> This tool provides clinical decision support. It does not replace clinical judgment or diagnosis.
+The separately labeled rule-based mode is an educational heuristic. Its score tiers and output semantics are documented in [Prediction metrics](prediction-metrics.md).

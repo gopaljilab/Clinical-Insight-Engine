@@ -1,25 +1,16 @@
-# Prediction Metrics Architecture
+# Prediction metrics
 
-## Risk Scoring System
+The bundled release's logistic regression was trained on 1,000 generated records with a synthetic binary diabetes label. Its `riskScore` is the fitted positive-class score scaled to 0–100. It has no measured time horizon or calibration against clinical outcomes. Use it for research and educational demonstrations with synthetic inputs.
 
-The core predictive engine outputs a `riskScore` normalized from `0.0` to `100.0`. This score represents the relative probability of an adverse cardiometabolic event occurring within the next 5 years.
+## Score tiers
 
-### Risk Categories
-The numerical score maps to specific categories:
-- **LOW:** `< 20.0` (Standard preventive screening recommended)
-- **MODERATE:** `20.0 - 49.9` (Lifestyle intervention, monitor HbA1c annually)
-- **HIGH:** `>= 50.0` (Aggressive intervention, pharmacological management consideration)
+| Method | Low | Moderate | High |
+| --- | --- | --- | --- |
+| Logistic regression (`ml_model`) | Below 20 | 20 to below 50 | 50 and above |
+| Heuristic demo (`rule_based`) | Below 30 | 30 to below 60 | 60 and above |
 
-## Explainability Factors
+The API records the prediction method and, where available, the model version. When a stored assessment lacks provenance, the UI displays its recorded tier without attributing it to either threshold scheme. The optional insulin and skin thickness inputs use fixed inference defaults when omitted.
 
-To provide clinical transparency, every prediction includes an array of `factors`:
-```typescript
-interface RiskFactor {
-  name: string; // e.g., "HbA1c Level"
-  impact: "positive" | "negative"; // "positive" means increases risk, "negative" means protective
-  strength: number; // 0-100 relative weight
-  description: string; // Plain language clinical explanation
-}
-```
+## Model factors and intervals
 
-These factors drive the "Clinical Explainability Panel" in the Dashboard, ensuring the model acts as a "glass box" rather than a "black box" algorithm.
+Factors summarize contributions to the model's log-odds for a given input. They describe the fitted model, so use them to understand the score. A change in the input during a what-if simulation measures how the model's output changes. The displayed model interval reflects uncertainty under the fitted model's assumptions.

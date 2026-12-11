@@ -1,4 +1,4 @@
-import { pgTable, text, serial, integer, boolean, timestamp, jsonb, doublePrecision, uuid, varchar, index } from "drizzle-orm/pg-core";
+import { pgTable, text, serial, integer, boolean, timestamp, jsonb, doublePrecision, uuid, varchar, index, type AnyPgColumn } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 
@@ -37,6 +37,7 @@ export const assessments = pgTable(
     fallbackUsed: boolean("fallback_used"),
 
     ownerId: uuid("owner_id").references(() => users.id),
+    patientUserId: uuid("patient_user_id").references((): AnyPgColumn => patientUsers.id),
     createdBy: text("created_by"),
     createdAt: timestamp("created_at").defaultNow(),
     userId: text("user_id"),
@@ -52,6 +53,7 @@ export const assessments = pgTable(
   (table) => [
     index("created_by_id_idx").on(table.createdBy, table.id),
     index("owner_id_idx").on(table.ownerId),
+    index("assessments_patient_user_id_idx").on(table.patientUserId),
   ]
 );
 
@@ -258,7 +260,7 @@ export const modelVersions = pgTable("model_versions", {
 
 export const patientUsers = pgTable("patient_users", {
   id: uuid("id").defaultRandom().primaryKey(),
-  patientName: text("patient_name").notNull().unique(),
+  patientName: text("patient_name").notNull(),
   email: varchar("email", { length: 255 }).notNull().unique(),
   passwordHash: text("password_hash").notNull(),
   phone: varchar("phone", { length: 20 }),

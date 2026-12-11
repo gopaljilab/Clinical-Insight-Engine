@@ -4,6 +4,7 @@ import { logger } from "../logger";
 import {
   patientEmailVerificationTokens,
   patientUsers,
+  type InsertPatientUser,
   type PatientUser,
 } from "@shared/schema";
 
@@ -12,19 +13,24 @@ export type VerifyOutcome =
   | { success: false; status: number; message: string };
 
 export class PatientAuthRepository {
-  async createPatientOtp(
-    patientUserId: string,
+  async registerWithOtp(
+    data: InsertPatientUser,
     otp: string,
     expiresAt: Date,
-  ): Promise<void> {
+  ): Promise<PatientUser | undefined> {
     const db = getDb();
-    await db.insert(patientEmailVerificationTokens).values({
-      patientUserId,
-      verificationCode: otp,
-      expiresAt,
-      used: false,
-      attemptCount: 0,
-    } as any);
+    return db.transaction(async (tx) => {
+      const [user] = await tx.insert(patientUsers).values(data)
+        .onConflictDoNothing({ target: patientUsers.email }).returning();
+      if (user) {
+        await tx.insert(patientEmailVerificationTokens).values({
+          patientUserId: user.id,
+          verificationCode: otp,
+          expiresAt,
+        });
+      }
+      return user;
+    });
   }
 
   async replacePatientOtp(
@@ -34,6 +40,8 @@ export class PatientAuthRepository {
   ): Promise<void> {
     const db = getDb();
     await db.transaction(async (tx) => {
+      await tx.select({ id: patientUsers.id }).from(patientUsers)
+        .where(eq(patientUsers.id, patientUserId)).for("update");
       // Invalidate old unused tokens for this patient user
       await tx
         .update(patientEmailVerificationTokens)
@@ -63,6 +71,11 @@ export class PatientAuthRepository {
   ): Promise<VerifyOutcome> {
     const db = getDb();
     return await db.transaction(async (tx) => {
+      const [account] = await tx.select({ active: patientUsers.isActive }).from(patientUsers)
+        .where(eq(patientUsers.id, patientUser.id)).for("update");
+      if (!account?.active) {
+        return { success: false, status: 403, message: "Account is deactivated." };
+      }
       const [token] = await tx
         .select()
         .from(patientEmailVerificationTokens)

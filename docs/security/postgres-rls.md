@@ -1,111 +1,26 @@
-# PostgreSQL Row-Level Security (RLS) for Multi-Tenant Data Isolation
+# PostgreSQL row-level security
 
-## Architecture
+Migration `0007_patient_portal_access.sql` enables and forces row-level security on `assessments`. The server uses an application database role without `SUPERUSER` or `BYPASSRLS`. Production startup checks that PostgreSQL applies RLS to that role.
 
-Application User ↓ Express API ↓ PostgreSQL Session Context ↓ RLS Policies ↓ Authorized Records Only
+## Request and worker scope
 
-## Overview
+The application places the authenticated account ID, email, and role in transaction-local PostgreSQL settings. The Express request and its repository operations share that transaction through AsyncLocalStorage. A successful response waits for the commit. An unsuccessful response or disconnected request rolls back. Queue workers establish the assessment owner's scope when they save a result.
 
-PostgreSQL Row-Level Security (RLS) enforces data isolation directly at the database layer. Every query against the `assessments` table is automatically filtered based on the authenticated user's identity, providing defense-in-depth beyond application-layer authorization checks.
+Providers can access assessments they created or own. The application admin role receives broader scope through policy. A verified patient account can read only assessments with its UUID in `patient_user_id`. Patient names remain display data. Older assessments start with an empty portal link.
 
-## How It Works
+## Patient enrollment and sharing
 
-### 1. Session Context
+1. The patient creates a portal account and verifies their email with the one-time code.
+2. In Assessment History, the authorized clinician opens **Share to portal** on one assessment and confirms the patient's identity and verified portal email.
+3. The patient can view the shared assessment and its trend entry. **Manage sharing** lets the clinician revoke the link. To correct a recipient, revoke the previous link before sharing again.
 
-When an authenticated request reaches the server, the `rlsContextMiddleware` extracts the user's identity from the session or JWT and sets PostgreSQL session variables:
+Sharing and revocation are recorded in the access audit log.
 
-| Setting | Source | Purpose |
-|---|---|---|
-| `app.current_user_id` | User UUID (from `users` or `patient_users` table) | Matches `owner_id` on assessments |
-| `app.current_user_email` | User email | Matches `created_by` on assessments |
-| `app.current_user_role` | User role (e.g., DOCTOR, ADMIN, PATIENT) | Admin bypass policy |
-| `app.current_user_patient_name` | Patient name (from `patient_users` table) | Matches `patient_name` for patient portal access |
+## Verification
 
-These are set using `set_config('app.current_user_id', $1, true)` within a dedicated database connection obtained from the pool for the duration of the request.
+The integration test creates a temporary database and a restricted role on an explicitly configured test server. It applies the migration journal, enrolls two synthetic patients with the same name, and exercises sharing, visibility, and revocation.
 
-### 2. RLS Policies
-
-The migration `migrations/0004_enable_rls.sql` enables RLS on the `assessments` table and creates four policies:
-
-- **SELECT**: Users can only view records where they are the owner (`owner_id`), creator (`created_by`), patient (`patient_name`), or an admin.
-- **INSERT**: Users can only create records with their email as `created_by` or their UUID as `owner_id`.
-- **UPDATE**: Users can only update records they own (same criteria as SELECT).
-- **DELETE**: Users can only delete records they own (same criteria as SELECT).
-
-### 3. Per-Request Connection
-
-Each authenticated request gets a dedicated PostgreSQL connection from the pool. Session variables are set via `SET LOCAL` (scoped to the transaction/connection) to prevent cross-request contamination. The connection is released back to the pool when the response completes.
-
-## Code Structure
-
-### `server/db-rls.ts`
-
-Core RLS infrastructure:
-- `RlsUserContext` — interface for user identity data
-- `createRlsClient(context)` — obtains a dedicated connection and sets session variables
-- `runWithRlsDb(db, fn)` — runs a function within an AsyncLocalStorage context
-- `getRlsDb()` — returns the per-request RLS-enabled database instance
-
-### `server/middleware/rlsContext.ts`
-
-Express middleware that:
-1. Extracts user identity from session (`req.session.user`) or JWT (`Authorization: Bearer <token>`)
-2. Resolves patient name if role is PATIENT
-3. Creates a dedicated database client with session variables
-4. Wraps the request in AsyncLocalStorage so all subsequent `getDb()` calls return the RLS-enabled connection
-5. Releases the client on response finish/close
-
-### `server/db.ts`
-
-Modified `getDb()` function:
-1. Checks for an RLS database instance in AsyncLocalStorage
-2. If present, returns the per-request connection
-3. Otherwise, falls back to the global pool-based connection
-
-## Route Coverage
-
-RLS middleware is applied to the following route groups in `server/index.ts`:
-
+```sh
+CIE_TEST_DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5432/postgres \
+  npm test -- tests/patient-portal.integration.test.ts
 ```
-/api/assessments  — Assessment CRUD, search, export, trends
-/api/patients     — EMR/EHR integration
-/api/patient      — Patient portal
-/api/admin        — Admin operations
-```
-
-## Testing
-
-Run the RLS isolation tests:
-
-```bash
-npm test -- tests/security/rls.spec.ts
-```
-
-Key test scenarios:
-- `getDb()` returns RLS-scoped database within `runWithRlsDb` context
-- `getDb()` falls back to global instance outside RLS context
-- Session variables are set correctly for providers and patients
-- AsyncLocalStorage context persists through async operations
-- Context is properly cleaned up after completion
-
-## Migration
-
-To apply the RLS migration:
-
-```bash
-npx drizzle-kit push
-```
-
-Or run the SQL manually:
-
-```bash
-psql $DATABASE_URL -f migrations/0004_enable_rls.sql
-```
-
-## Security Considerations
-
-- RLS is a defense-in-depth layer; application-layer authorization in `patient-access.ts` remains active
-- The `ADMIN` role bypasses RLS via policy, not `BYPASSRLS` attribute — this ensures admin access is controlled by the application
-- Session variables are set per-request on dedicated connections to prevent information leakage between requests
-- If session variables are not set (unauthenticated requests), all RLS policy conditions evaluate to NULL, blocking all access
-- The `current_setting(name, true)` call uses `missing_ok=true` to safely return NULL when settings are absent

@@ -248,6 +248,7 @@ export function AssessmentResult({ assessment, onClearResult }: AssessmentResult
 
   const numericRiskScore = parseValidScore(assessment?.riskScore);
   const hasValidRiskScore = numericRiskScore !== null;
+  const isRuleBased = assessment.predictionMethod === "rule_based" || assessment.fallbackUsed;
   const riskScore = hasValidRiskScore ? numericRiskScore.toFixed(1) : "N/A";
   const normalizedCategory = assessment?.riskCategory?.toUpperCase();
   const gaugeTone = getGaugeTone(normalizedCategory, hasValidRiskScore);
@@ -419,7 +420,7 @@ export function AssessmentResult({ assessment, onClearResult }: AssessmentResult
         </p>
       ) : null}
 
-      {(assessment.predictionMethod === "rule_based" || assessment.fallbackUsed) && (
+      {(isRuleBased) && (
         <p role="status" className="mx-4 mt-3 rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm font-semibold text-red-800 sm:mx-6 print:hidden">
           {t("patientResult.ruleBasedDisclaimer")}
         </p>
@@ -490,7 +491,7 @@ export function AssessmentResult({ assessment, onClearResult }: AssessmentResult
                   {t("patientResult.basedOnInfo")}<strong>{assessment?.riskCategory?.toLowerCase() ?? "unknown"}</strong>.
                 </p>
                 <p className="text-xs text-muted-foreground">
-                  {assessment.predictionMethod === "rule_based" || assessment.fallbackUsed
+                  {isRuleBased
                     ? t("patientResult.ruleBasedDisclaimer")
                     : `Model-estimated risk (${assessment.modelVersion || "version not recorded"}) for educational use — not a medical diagnosis.`}
                 </p>
@@ -552,13 +553,13 @@ export function AssessmentResult({ assessment, onClearResult }: AssessmentResult
                         {t("patientResult.clinicianViewDesc")}
                       </p>
                       <div className="rounded-xl border border-slate-200/80 dark:border-slate-800 bg-muted/40 px-3.5 py-2.5 text-xs text-muted-foreground">
-                        This score is a machine-learning model estimate for educational and research decision support — <strong>not a medical diagnosis</strong>.
+                        This score is for educational and research use. The ML model was trained on synthetic data.
                       </div>
                     </div>
 
                     <div className="rounded-xl border border-slate-200/90 dark:border-slate-800 bg-background/95 p-5 shadow-xs space-y-3">
                       <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#64748B] dark:text-slate-400">
-                        MODEL-ESTIMATED RISK
+                        RESEARCH SCORE
                       </p>
                       <div className="flex flex-wrap items-baseline justify-between gap-3">
                         <p className={cn("text-4xl sm:text-5xl font-black font-display tracking-tight tabular-nums", gaugeTone.textClass)}>
@@ -582,11 +583,13 @@ export function AssessmentResult({ assessment, onClearResult }: AssessmentResult
                             }}
                           />
                         </div>
-                        <div className="flex justify-between text-[10px] font-medium text-[#64748B] dark:text-slate-400 tabular-nums">
-                          <span>Low (&lt;30)</span>
-                          <span>Moderate (30–59)</span>
-                          <span>High (≥60)</span>
-                        </div>
+                        {(isRuleBased || assessment.predictionMethod === "ml_model") && (
+                          <div className="flex justify-between text-[10px] font-medium text-[#64748B] dark:text-slate-400 tabular-nums">
+                            <span>Low (&lt;{isRuleBased ? 30 : 20})</span>
+                            <span>Moderate ({isRuleBased ? 30 : 20} to &lt;{isRuleBased ? 60 : 50})</span>
+                            <span>High (≥{isRuleBased ? 60 : 50})</span>
+                          </div>
+                        )}
                       </div>
                     </div>
                   </div>
@@ -600,10 +603,10 @@ export function AssessmentResult({ assessment, onClearResult }: AssessmentResult
                       {hasValidRiskScore ? `${riskScore}%` : "N/A"}
                     </p>
                     <p className="text-xs text-muted-foreground mt-2">
-                      {assessment.predictionMethod === "rule_based" || assessment.fallbackUsed
+                      {isRuleBased
                         ? "Clinical rule-based estimate — not an ML prediction"
                         : assessment.predictionMethod === "ml_model"
-                          ? "ML logistic regression probability"
+                          ? "Logistic regression score trained on synthetic data"
                           : "Prediction method not recorded"}
                     </p>
                   </div>

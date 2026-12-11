@@ -52,7 +52,7 @@ def read_csv_safely(filepath, chunksize=10000, max_rows=150000, timeout_seconds=
             ):
                 guard.check_resource_limits(len(chunk))
                 # Sanitize all string inputs against CSV injection
-                for col in chunk.select_dtypes(include=['object']):
+                for col in chunk.select_dtypes(include=["object", "str"]):
                     chunk[col] = chunk[col].apply(sanitize_csv_value)
                 chunks.append(chunk)
             

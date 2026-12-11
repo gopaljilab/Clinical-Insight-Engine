@@ -1,3 +1,4 @@
+import Papa from "papaparse";
 import { useState, useCallback } from "react";
 import { ApiClient } from "@/lib/apiClient";
 import { buildCsvImportPreview, type ImportPreviewSummary, type ImportAssessmentRow } from "@/utils/csvImportPreview";
@@ -70,7 +71,6 @@ export function useBulkImport(): BulkImportState & BulkImportActions {
           return normalized;
         });
       } else {
-        const Papa = (await import("papaparse")).default;
         const result = await new Promise<Papa.ParseResult<Record<string, unknown>>>((resolve, reject) => {
           Papa.parse(file, {
             header: true,

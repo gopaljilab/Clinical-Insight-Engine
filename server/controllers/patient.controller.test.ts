@@ -6,13 +6,11 @@ const { mockStorage, mockIssueToken, mockSendVerificationEmail, mockBcryptCompar
   return {
     mockStorage: {
       getPatientUserByEmail: vi.fn(),
-      getPatientUserByPatientName: vi.fn(),
-      createPatientUser: vi.fn(),
+      registerPatientWithOtp: vi.fn(),
       getPatientUserById: vi.fn(),
       updatePatientEmailVerified: vi.fn(),
-      getAssessmentsByPatientName: vi.fn(),
-      getPatientTrends: vi.fn(),
-      createPatientOtp: vi.fn(),
+      getPortalAssessments: vi.fn(),
+      getPortalTrends: vi.fn(),
       replacePatientOtp: vi.fn(),
       verifyPatientOtpAndSetVerified: vi.fn(),
     },
@@ -56,6 +54,8 @@ import {
   loginPatient,
   verifyPatientOTP,
   getMe,
+  getAssessments,
+  getTrends,
 } from "./patient.controller";
 
 // ── Helpers ────────────────────────────────────────────────────────────────
@@ -91,33 +91,25 @@ describe("registerPatient", () => {
 
   it("creates a patient with emailVerified: false and stores OTP in DB", async () => {
     mockStorage.getPatientUserByEmail.mockResolvedValue(undefined);
-    mockStorage.getPatientUserByPatientName.mockResolvedValue(undefined);
     const createdUser = {
       id: "patient-1",
       patientName: "TestPatient",
       email: "patient@example.com",
       emailVerified: false,
     };
-    mockStorage.createPatientUser.mockResolvedValue(createdUser);
+    mockStorage.registerPatientWithOtp.mockResolvedValue(createdUser);
 
     const req = mockRequest({ body: validBody });
     const res = mockResponse();
 
     await registerPatient(req, res);
 
-    // Verify user was created with emailVerified: false
-    expect(mockStorage.createPatientUser).toHaveBeenCalledWith(
+    expect(mockStorage.registerPatientWithOtp).toHaveBeenCalledWith(
       expect.objectContaining({ emailVerified: false }),
-    );
-
-    // Verify OTP was stored in DB via storage.createPatientOtp
-    expect(mockStorage.createPatientOtp).toHaveBeenCalledWith(
-      "patient-1",
       expect.stringMatching(/^\d{6}$/),
       expect.any(Date),
     );
-    const otpArg = mockStorage.createPatientOtp.mock.calls[0][1];
-    const expiresAtArg = mockStorage.createPatientOtp.mock.calls[0][2];
+    const [, otpArg, expiresAtArg] = mockStorage.registerPatientWithOtp.mock.calls[0];
     expect(expiresAtArg.getTime()).toBeGreaterThan(Date.now());
 
     // Verify verification email was sent
@@ -146,21 +138,18 @@ describe("registerPatient", () => {
 
     expect(res.status).toHaveBeenCalledWith(409);
     expect(res.json).toHaveBeenCalledWith({ message: "An account with this email already exists." });
-    expect(mockStorage.createPatientUser).not.toHaveBeenCalled();
+    expect(mockStorage.registerPatientWithOtp).not.toHaveBeenCalled();
   });
 
-  it("returns 409 if patient name already exists", async () => {
+  it("returns 409 when a concurrent signup already created that email", async () => {
     mockStorage.getPatientUserByEmail.mockResolvedValue(undefined);
-    mockStorage.getPatientUserByPatientName.mockResolvedValue({ id: "existing", patientName: "TestPatient" });
-
-    const req = mockRequest({ body: validBody });
+    mockStorage.registerPatientWithOtp.mockResolvedValue(undefined);
     const res = mockResponse();
 
-    await registerPatient(req, res);
+    await registerPatient(mockRequest({ body: validBody }), res);
 
     expect(res.status).toHaveBeenCalledWith(409);
-    expect(res.json).toHaveBeenCalledWith({ message: "This patient name is already registered." });
-    expect(mockStorage.createPatientUser).not.toHaveBeenCalled();
+    expect(mockSendVerificationEmail).not.toHaveBeenCalled();
   });
 
   it("returns 400 for invalid input", async () => {
@@ -174,8 +163,7 @@ describe("registerPatient", () => {
 
   it("handles email send failure gracefully — still returns 201", async () => {
     mockStorage.getPatientUserByEmail.mockResolvedValue(undefined);
-    mockStorage.getPatientUserByPatientName.mockResolvedValue(undefined);
-    mockStorage.createPatientUser.mockResolvedValue({
+    mockStorage.registerPatientWithOtp.mockResolvedValue({
       id: "patient-1",
       patientName: "TestPatient",
       email: "patient@example.com",
@@ -441,5 +429,35 @@ describe("getMe", () => {
     await getMe(req, res);
 
     expect(res.status).toHaveBeenCalledWith(404);
+  });
+});
+
+describe("portal record access", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it("looks up records and trends by the verified account ID", async () => {
+    const user = { id: "user-1", patientName: "Shared Name", isActive: true, emailVerified: true };
+    mockStorage.getPatientUserById.mockResolvedValue(user);
+    mockStorage.getPortalAssessments.mockResolvedValue({ data: [], total: 0 });
+    mockStorage.getPortalTrends.mockResolvedValue([]);
+    const req = mockRequest({ query: { limit: "-2", offset: "0" } });
+
+    await getAssessments(req, mockResponse());
+    await getTrends(req, mockResponse());
+
+    expect(mockStorage.getPortalAssessments).toHaveBeenCalledWith(user.id, 1, 0);
+    expect(mockStorage.getPortalTrends).toHaveBeenCalledWith(user.id);
+  });
+
+  it("withholds records for an inactive or unverified portal account", async () => {
+    mockStorage.getPatientUserById.mockResolvedValue({ id: "user-1", isActive: true, emailVerified: false });
+    const res = mockResponse();
+
+    await getAssessments(mockRequest({ query: {} }), res);
+    await getTrends(mockRequest(), res);
+
+    expect(res.status).toHaveBeenCalledWith(403);
+    expect(mockStorage.getPortalAssessments).not.toHaveBeenCalled();
+    expect(mockStorage.getPortalTrends).not.toHaveBeenCalled();
   });
 });

@@ -1,9 +1,12 @@
 import { Queue, Worker, Job, BackoffOptions } from "bullmq";
-import { storage } from "./storage";
+import { storage, type AssessmentCreateInput } from "./storage";
+import type { Assessment } from "@shared/schema";
 import IORedis from "ioredis";
 import { sendCriticalRiskAlert } from "./email";
 import { logger } from "./logger";
 import { MLService } from "./services/mlService";
+import { buildAssessmentRecord, ASSESSMENT_DISCLAIMER } from "./services/assessmentRecord";
+import { withRlsTransaction } from "./db-rls";
 
 import { execFile } from "child_process";
 import { emitAssessmentProgress, emitAssessmentCompleted, emitAssessmentFailed } from "./socket/assessmentSocket";
@@ -172,8 +175,15 @@ export function startAssessmentWorker(): void {
   assessmentWorkerInstance = new Worker(
     "assessmentQueue",
     async (job: Job) => {
+      const { userId } = job.data;
+      const owner = await storage.getUserById(userId);
+      if (!owner?.isActive || owner.role?.toUpperCase() === "PATIENT") {
+        throw new Error("Assessment job owner is unavailable.");
+      }
+      const identity = { userId: owner.id, email: owner.email, role: owner.role ?? "PROVIDER" };
+
       if (job.name === "predictBatch") {
-        const { assessments, userId } = job.data;
+        const { assessments } = job.data;
         const startedAt = Date.now();
         const requestId = (job.data as any).requestFingerprint ?? job.id;
         
@@ -183,7 +193,7 @@ export function startAssessmentWorker(): void {
 
           // Process in smaller chunks to avoid memory spikes
           const CHUNK_SIZE = 50;
-          const createdAssessments: any[] = [];
+          const recordBatches: AssessmentCreateInput[][] = [];
           
           for (let i = 0; i < assessments.length; i += CHUNK_SIZE) {
             const chunk = assessments.slice(i, i + CHUNK_SIZE);
@@ -192,55 +202,17 @@ export function startAssessmentWorker(): void {
             
             const { predictions } = await MLService.runAssessmentInferenceBatch(chunk, undefined, { throwOnFailure: true });
 
-            const chunkCreated = await Promise.all(
-              chunk.map(async (assessment: any, index: number) => {
-                const prediction = predictions[index];
-                const pool = getPool();
-                const client = await pool.connect();
-                try {
-                  await client.query("BEGIN");
-                  const result = await client.query(
-                    `INSERT INTO assessments (
-                      patient_name, age, gender, hypertension, heart_disease,
-                      smoking_history, bmi, hba1c_level, blood_glucose_level,
-                      risk_score, risk_category, factors, confidence_interval,
-                      model_confidence, prediction_method, model_version, fallback_used, created_by, user_id
-                    ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)
-                    RETURNING *, patient_name AS "patientName", heart_disease AS "heartDisease",
-                      smoking_history AS "smokingHistory", hba1c_level AS "hba1cLevel",
-                      blood_glucose_level AS "bloodGlucoseLevel", risk_score AS "riskScore",
-                      risk_category AS "riskCategory", confidence_interval AS "confidenceInterval",
-                      model_confidence AS "modelConfidence", prediction_method AS "predictionMethod",
-                      model_version AS "modelVersion", fallback_used AS "fallbackUsed",
-                      created_by AS "createdBy", created_at AS "createdAt", user_id AS "userId"`,
-                    [
-                      assessment.patientName, assessment.age, assessment.gender, assessment.hypertension,
-                      assessment.heartDisease, assessment.smokingHistory, assessment.bmi,
-                      assessment.hba1cLevel, assessment.bloodGlucoseLevel,
-                      Number(prediction.riskScore),
-                      prediction.riskCategory,
-                      JSON.stringify(prediction.factors || []),
-                      prediction.confidenceInterval ?? null,
-                      prediction.modelConfidence == null ? null : Number(prediction.modelConfidence),
-                      prediction.prediction_method ?? "ml_model",
-                      prediction.model_version ?? null,
-                      prediction.fallback_used ?? false,
-                      userId,
-                      userId,
-                    ]
-                  );
-                  await client.query("COMMIT");
-                  return result.rows[0];
-                } catch (err) {
-                  await client.query("ROLLBACK").catch(() => {});
-                  throw err;
-                } finally {
-                  client.release();
-                }
-              })
-            );
-            createdAssessments.push(...chunkCreated);
+            recordBatches.push(chunk.map((assessment: Record<string, unknown>, index: number) => (
+              buildAssessmentRecord(assessment, predictions[index], identity.userId, identity.email)
+            )));
           }
+          const createdAssessments = await withRlsTransaction(identity, async () => {
+            const created: Assessment[] = [];
+            for (const batch of recordBatches) {
+              created.push(...await storage.createAssessmentsBatch(batch));
+            }
+            return created;
+          });
           
           logger.info({ jobId: job.id, durationMs: Date.now() - startedAt, count: createdAssessments.length }, "Batch processing completed");
           emitAssessmentProgress(job.id ?? "", 100, "Assessment Complete");
@@ -254,7 +226,8 @@ export function startAssessmentWorker(): void {
         }
       }
 
-      const { input, userId, userEmail } = job.data;
+      const { input } = job.data;
+      const userEmail = identity.email;
 
       const startedAt = Date.now();
       const requestId = (job.data as any).requestFingerprint ?? job.id;
@@ -283,60 +256,14 @@ export function startAssessmentWorker(): void {
           "Assessment queue ML prediction completed",
         );
 
-        resolvedPrediction.disclaimer =
-          "DISCLAIMER: This is a clinical decision support tool and is not a medical diagnosis. Please consult with a healthcare professional for clinical decisions.";
-
+        resolvedPrediction.disclaimer = ASSESSMENT_DISCLAIMER;
+        const record = buildAssessmentRecord(input, resolvedPrediction, identity.userId, identity.email);
         const assessment = await withRetry(
           "worker.createAssessment",
-          async () => {
-            const pool = getPool();
-            const client = await pool.connect();
-            try {
-              await client.query("BEGIN");
-              const result = await client.query(
-                `INSERT INTO assessments (
-                  patient_name, age, gender, hypertension, heart_disease,
-                  smoking_history, bmi, hba1c_level, blood_glucose_level,
-                  risk_score, risk_category, factors, confidence_interval,
-                  model_confidence, prediction_method, model_version, fallback_used, created_by, user_id
-                ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)
-                RETURNING *, patient_name AS "patientName", heart_disease AS "heartDisease",
-                  smoking_history AS "smokingHistory", hba1c_level AS "hba1cLevel",
-                  blood_glucose_level AS "bloodGlucoseLevel", risk_score AS "riskScore",
-                  risk_category AS "riskCategory", confidence_interval AS "confidenceInterval",
-                  model_confidence AS "modelConfidence", prediction_method AS "predictionMethod",
-                  model_version AS "modelVersion", fallback_used AS "fallbackUsed",
-                  created_by AS "createdBy", created_at AS "createdAt", user_id AS "userId"`,
-                [
-                  input.patientName, input.age, input.gender, input.hypertension,
-                  input.heartDisease, input.smokingHistory, input.bmi,
-                  input.hba1cLevel, input.bloodGlucoseLevel,
-                  Number(resolvedPrediction.riskScore),
-                  resolvedPrediction.riskCategory,
-                  JSON.stringify(resolvedPrediction.factors || []),
-                  resolvedPrediction.confidenceInterval ?? null,
-                  resolvedPrediction.modelConfidence == null
-                    ? null
-                    : Number(resolvedPrediction.modelConfidence),
-                  resolvedPrediction.prediction_method ?? "ml_model",
-                  resolvedPrediction.model_version ?? null,
-                  resolvedPrediction.fallback_used ?? false,
-                  userEmail || userId,
-                  userId,
-                ]
-              );
-              await client.query("COMMIT");
-              return result.rows[0];
-            } catch (err) {
-              await client.query("ROLLBACK").catch(() => {});
-              throw err;
-            } finally {
-              client.release();
-            }
-          },
+          () => withRlsTransaction(identity, () => storage.createAssessment(record)),
           3,
           500,
-          2
+          2,
         );
 
         if ((resolvedPrediction.riskCategory === "HIGH" || Number(resolvedPrediction.riskScore) > 80) && userEmail) {

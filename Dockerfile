@@ -1,77 +1,58 @@
-# Multi-stage Dockerfile for Clinical Insight Engine
-
-# Stage 1: Build Node.js application
-FROM node:22-bookworm-slim AS builder
+# Build the Node application and its production dependencies for Debian Bookworm.
+FROM node:22-bookworm-slim AS node-builder
 WORKDIR /app
-ENV PUPPETEER_SKIP_DOWNLOAD="true"
-RUN apt-get update && apt-get install -y \
-    python3 \
-    make \
-    g++ \
+ENV PUPPETEER_SKIP_DOWNLOAD=true
+RUN apt-get update && apt-get install -y --no-install-recommends python3 make g++ \
     && rm -rf /var/lib/apt/lists/*
-COPY package*.json ./
-RUN npm ci --legacy-peer-deps
+COPY package*.json .npmrc ./
+RUN npm ci
 COPY . .
 RUN npm run build
 
-# Stage 2: Build Python virtual environment
-FROM node:22-bookworm-slim AS python-builder
+FROM node-builder AS node-production-deps
+RUN npm prune --omit=dev
+
+# The inference runtime matches the version in the packaged model manifest.
+FROM python:3.12.15-slim-bookworm AS python-base
+FROM python-base AS python-builder
 WORKDIR /app
-RUN apt-get update && apt-get install -y \
-    python3 \
-    python3-pip \
-    python3-venv \
-    build-essential \
-    && rm -rf /var/lib/apt/lists/*
-RUN python3 -m venv /app/.venv
+RUN python -m venv /app/.venv
 COPY requirements.txt ./
 RUN /app/.venv/bin/pip install --no-cache-dir -r requirements.txt
 
-# Stage 3: Production runner
-FROM node:22-bookworm-slim AS runner
+FROM python-base AS runner
 WORKDIR /app
+ENV NODE_ENV=production \
+    PORT=5000 \
+    PATH="/app/.venv/bin:$PATH" \
+    EXPECTED_MODEL_SHA256=146f09587948dbc570800bb242baf4b7dd6a9a5e509c6d7bc84828ea12bc1264
 
-ENV NODE_ENV=production
-ENV PORT=5000
-ENV PATH="/app/.venv/bin:$PATH"
-ENV EXPECTED_MODEL_SHA256=146f09587948dbc570800bb242baf4b7dd6a9a5e509c6d7bc84828ea12bc1264
+RUN apt-get update && apt-get install -y --no-install-recommends libstdc++6 \
+    && rm -rf /var/lib/apt/lists/* \
+    && groupadd --gid 1000 node \
+    && useradd --uid 1000 --gid node --create-home node \
+    && chown node:node /app
 
-# Install Python runtime (no build tools needed)
-RUN apt-get update && apt-get install -y \
-    python3 \
-    python3-venv \
-    build-essential \
-    && rm -rf /var/lib/apt/lists/*
-
-# Set up non-root user permissions
-RUN chown -R node:node /app
-
-# Switch to unprivileged user
-USER node
-
-# Copy Python virtual environment from python-builder
-COPY --chown=node:node --from=python-builder /app/.venv /app/.venv
-
-# Install production Node.js dependencies
-COPY --chown=node:node package*.json ./
-RUN npm ci --omit=dev --legacy-peer-deps
-
-# Copy built application
-COPY --chown=node:node --from=builder /app/dist ./dist
-# connect-pg-simple resolves its bundled session table relative to the bundled
-# server entrypoint (__dirname is /app/dist in the production build).
-COPY --chown=node:node --from=builder /app/node_modules/connect-pg-simple/table.sql ./dist/table.sql
-
-# Package the verified model, signature, and manifest used by this release.
+COPY --from=node-builder /usr/local/bin/node /usr/local/bin/node
+COPY --from=python-builder /app/.venv /app/.venv
+COPY --chown=node:node --from=node-production-deps /app/node_modules /app/node_modules
+COPY --chown=node:node --from=node-builder /app/dist /app/dist
+COPY --chown=node:node package.json analyze.py diabetes_dataset.csv ./
 COPY --chown=node:node diabetes_model.pkl diabetes_model.pkl.sig diabetes_model.pkl.manifest.json ./
-
-# Copy ML inference script and data assets
-COPY --chown=node:node analyze.py ./
 COPY --chown=node:node attached_assets ./attached_assets
 COPY --chown=node:node app ./app
 COPY --chown=node:node services ./services
 COPY --chown=node:node validation ./validation
-COPY --chown=node:node diabetes_dataset.csv ./diabetes_dataset.csv
 
+USER node
 EXPOSE 5000
 CMD ["node", "dist/index.cjs"]
+
+FROM runner AS development
+USER root
+COPY --from=node-builder /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/npm
+RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm
+COPY --chown=node:node --from=node-builder /app/node_modules /app/node_modules
+USER node
+
+FROM runner AS production

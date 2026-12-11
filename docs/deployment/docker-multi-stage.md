@@ -1,28 +1,12 @@
-# Docker Multi-Stage Builds
+# Docker build stages
 
-## Philosophy
-To minimize the attack surface area and dramatically reduce the final image size of the container, we employ a multi-stage Docker build process. 
+The Node 22 Bookworm builder installs dependencies and produces the Vite frontend and bundled Express backend. Its production-dependencies stage prunes development packages. A Python 3.12.15 Bookworm stage installs inference dependencies into a virtual environment using the versions in `requirements.txt`.
 
-## Build Stages
+The default production target combines the compiled application, runtime dependencies, Python environment, and signed model. It runs as the unprivileged `node` user on port 5000. Docker Compose selects the separate development target with npm and the Node development dependencies.
 
-1. **Builder Stage (`node:20-alpine`)**
-   - Installs all dependencies (including `devDependencies` like TypeScript, Vite).
-   - Runs `npm run build` to transpile TypeScript to JavaScript in `dist/`.
-   - Builds the React frontend bundle.
-
-2. **Prune Stage**
-   - Runs `npm prune --production` to remove development dependencies from `node_modules/`.
-
-3. **Runtime Stage (`node:20-alpine`)**
-   - Copies ONLY the `dist/` directory, `public/` directory, and the pruned `node_modules/` from the previous stages.
-   - Sets the user to a non-root `node` user for security.
-   - Exposes port 5000 and runs `npm start`.
-
-## Example Execution
-```bash
-# Build the image
-docker build -t cardioguard/backend:latest .
-
-# Run locally for testing
-docker run -p 5000:5000 --env-file .env cardioguard/backend:latest
+```sh
+docker build -t clinical-insight-engine:local .
+docker run -p 5000:5000 --env-file backend.production.env clinical-insight-engine:local
 ```
+
+See [production deployment](../production-deployment.md) for database migrations and runtime settings.

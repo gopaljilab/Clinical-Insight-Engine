@@ -17,6 +17,10 @@ vi.mock("child_process", () => ({
   execFile: mockExecFile,
 }));
 
+vi.mock("../server/db-rls", () => ({
+  withRlsTransaction: vi.fn(async (_identity, work) => work()),
+}));
+
 vi.mock("ioredis", () => {
   return {
     default: vi.fn().mockImplementation(function MockIORedis() {
@@ -106,6 +110,7 @@ vi.mock("../server/storage", () => {
 });
 
 vi.mock("../server/db", () => ({
+  dbRlsStorage: { exit: (work: () => unknown) => work() },
   getDb: vi.fn().mockReturnValue({
     transaction: vi.fn().mockImplementation(async (cb) => {
       const tx = {

@@ -1,5 +1,5 @@
 import { getDb } from "../db";
-import { and, desc, eq, ilike, or, lt, asc, sql, gte, lte, ne, not } from "drizzle-orm";
+import { and, desc, eq, ilike, isNull, or, lt, asc, sql, gte, lte, ne, not } from "drizzle-orm";
 import { assessments, assessmentNotes, users, type Assessment, type AssessmentNote, type InsertAssessmentNote } from "@shared/schema";
 import type { RiskCategory } from "../validation/searchValidation";
 import type { AssessmentCreateInput } from "../storage";
@@ -240,10 +240,14 @@ export class AssessmentRepository {
           factors: assessments.factors,
           confidenceInterval: (assessments as any).confidenceInterval ?? (assessments as any).confidence_interval,
           modelConfidence: (assessments as any).modelConfidence ?? (assessments as any).model_confidence,
+          predictionMethod: assessments.predictionMethod,
+          modelVersion: assessments.modelVersion,
+          fallbackUsed: assessments.fallbackUsed,
           createdAt: (assessments as any).createdAt ?? (assessments as any).created_at,
           createdBy: (assessments as any).createdBy ?? (assessments as any).created_by,
           userId: (assessments as any).userId ?? (assessments as any).user_id,
           ownerId: assessments.ownerId,
+          patientUserId: assessments.patientUserId,
           clinicalNote: assessments.clinicalNote,
           explainableInsights: assessments.explainableInsights,
         })
@@ -289,10 +293,14 @@ export class AssessmentRepository {
         factors: assessments.factors,
         confidenceInterval: (assessments as any).confidenceInterval ?? (assessments as any).confidence_interval,
         modelConfidence: (assessments as any).modelConfidence ?? (assessments as any).model_confidence,
+        predictionMethod: assessments.predictionMethod,
+        modelVersion: assessments.modelVersion,
+        fallbackUsed: assessments.fallbackUsed,
         createdAt: (assessments as any).createdAt ?? (assessments as any).created_at,
         createdBy: (assessments as any).createdBy ?? (assessments as any).created_by,
         userId: (assessments as any).userId ?? (assessments as any).user_id,
         ownerId: assessments.ownerId,
+        patientUserId: assessments.patientUserId,
         clinicalNote: assessments.clinicalNote,
         explainableInsights: assessments.explainableInsights,
       })
@@ -498,6 +506,59 @@ export class AssessmentRepository {
       riskScore: r.riskScore,
       riskCategory: r.riskCategory,
     }));
+  }
+
+  async getPortalAssessments(patientUserId: string, limit: number, offset: number) {
+    const db = getDb();
+    const linked = eq(assessments.patientUserId, patientUserId);
+    const [count] = await db.select({ total: sql<number>`count(*)` }).from(assessments).where(linked);
+    const data = await db.select({
+      id: assessments.id,
+      patientName: assessments.patientName,
+      gender: assessments.gender,
+      age: assessments.age,
+      hypertension: assessments.hypertension,
+      heartDisease: assessments.heartDisease,
+      smokingHistory: assessments.smokingHistory,
+      bmi: assessments.bmi,
+      hba1cLevel: assessments.hba1cLevel,
+      bloodGlucoseLevel: assessments.bloodGlucoseLevel,
+      riskScore: assessments.riskScore,
+      riskCategory: assessments.riskCategory,
+      factors: assessments.factors,
+      confidenceInterval: assessments.confidenceInterval,
+      modelConfidence: assessments.modelConfidence,
+      predictionMethod: assessments.predictionMethod,
+      fallbackUsed: assessments.fallbackUsed,
+      createdAt: assessments.createdAt,
+    }).from(assessments).where(linked)
+      .orderBy(desc(assessments.createdAt), desc(assessments.id)).limit(limit).offset(offset);
+    return { data, total: Number(count?.total ?? 0) };
+  }
+
+  async getPortalTrends(patientUserId: string) {
+    const db = getDb();
+    const rows = await db.select({
+      date: assessments.createdAt,
+      riskScore: assessments.riskScore,
+      riskCategory: assessments.riskCategory,
+    }).from(assessments).where(eq(assessments.patientUserId, patientUserId))
+      .orderBy(asc(assessments.createdAt), asc(assessments.id));
+    return rows.map((row) => ({ ...row, date: row.date?.toISOString() ?? "" }));
+  }
+
+  async setPortalAssessmentAccess(id: number, patientUserId: string | null) {
+    const db = getDb();
+    // Sharing with a different account requires an explicit revoke first.
+    const [updated] = await db.update(assessments).set({ patientUserId })
+      .where(and(
+        eq(assessments.id, id),
+        patientUserId === null
+          ? undefined
+          : or(isNull(assessments.patientUserId), eq(assessments.patientUserId, patientUserId)),
+      ))
+      .returning({ id: assessments.id });
+    return Boolean(updated);
   }
 
   async getTrendsDashboardData(patientName: string, startDate?: string, endDate?: string) {

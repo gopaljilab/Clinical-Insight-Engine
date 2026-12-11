@@ -14,6 +14,7 @@
 
 import { logger } from "../logger";
 import { storage } from "../storage";
+import { dbRlsStorage } from "../db";
 import type { Request } from "express";
 
 export interface AuditEvent {
@@ -82,7 +83,7 @@ export function logAccessAttempt(
   }
 
   if (typeof storage.recordPatientAccess === "function") {
-    storage.recordPatientAccess({
+    dbRlsStorage.exit(() => storage.recordPatientAccess({
       userId,
       resourceType,
       resourceId: String(resourceId),
@@ -90,6 +91,6 @@ export function logAccessAttempt(
       ipAddress: req?.ip,
       userAgent: req?.headers?.["user-agent"],
       granted,
-    }).catch((err) => logger.error({ err }, "Failed to persist access audit log"));
+    })).catch((err) => logger.error({ err }, "Failed to persist access audit log"));
   }
 }

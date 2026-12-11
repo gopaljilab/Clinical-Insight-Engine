@@ -10,7 +10,7 @@ import readline from "readline";
 import { resolveAnalyzePyPath } from "../utils/paths";
 
 // ESM- and CJS-compatible path resolution for analyze.py
-const analyzePyPath = resolveAnalyzePyPath(import.meta?.url);
+const analyzePyPath = resolveAnalyzePyPath(import.meta.url);
 
 interface QueuedEntry {
   execute: () => void;

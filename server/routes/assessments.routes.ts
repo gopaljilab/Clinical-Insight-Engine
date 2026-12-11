@@ -2,6 +2,7 @@ import { Router } from "express";
 import { assessmentLimiter, previewLimiter, batchLimiter } from "../middleware/rateLimit";
 import { requireAuth, requireVerified } from "../auth";
 import { validateDTO } from "../middleware/validateDTO";
+import { requireSessionCsrfToken } from "../middleware/csrf";
 import { api } from "@shared/routes";
 import { authenticateBatchOperation } from "../middleware/batchAuthMiddleware";
 
@@ -21,7 +22,8 @@ import {
   autocompleteAssessments,
   getAssessmentById,
   deleteAssessment,
-  getCohortStats
+  getCohortStats,
+  updatePortalAccess,
 } from "../controllers/assessments.controller";
 import { storage } from "../storage";
 import sanitizeHtml from "sanitize-html";
@@ -117,10 +119,6 @@ assessmentsRouter.get(
   "/",
   requireAuth,
   requireVerified,
-  (_req, res, next) => {
-    res.setHeader("Cache-Control", "private, max-age=30, must-revalidate");
-    next();
-  },
   getAssessments
 );
 
@@ -156,6 +154,14 @@ assessmentsRouter.get(
   requireAuth,
   requireVerified,
   getAssessmentById
+);
+
+assessmentsRouter.put(
+  "/:id/portal-access",
+  requireAuth,
+  requireVerified,
+  requireSessionCsrfToken,
+  updatePortalAccess,
 );
 
 assessmentsRouter.patch(

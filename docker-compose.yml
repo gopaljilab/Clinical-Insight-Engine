@@ -30,6 +30,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
+      target: development
     container_name: clinical-insight-app
     ports:
       - "5001:5000"
@@ -48,7 +49,7 @@ services:
       # Preserve container-internal node_modules and python virtual environment
       - /app/node_modules
       - /app/.venv
-    command: sh -c "npm install --include=dev --legacy-peer-deps && node node_modules/drizzle-kit/bin.cjs push && npm run dev"
+    command: sh -c "npm run db:migrate && node --env-file-if-exists=.env --import tsx server/index.ts"
     depends_on:
       db:
         condition: service_healthy

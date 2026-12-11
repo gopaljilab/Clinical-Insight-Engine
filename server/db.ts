@@ -4,7 +4,8 @@ import pg from "pg";
 import * as schema from "@shared/schema";
 import { logger } from "./logger";
 
-export const dbRlsStorage = new AsyncLocalStorage<NodePgDatabase<typeof schema>>();
+export type DatabaseTransaction = Parameters<Parameters<NodePgDatabase<typeof schema>["transaction"]>[0]>[0];
+export const dbRlsStorage = new AsyncLocalStorage<DatabaseTransaction>();
 
 const { Pool } = pg;
 
@@ -21,7 +22,7 @@ export class DatabaseStartupError extends Error {
 function formatDatabaseStartupMessage(detail: string) {
   return [
     `Database startup check failed: ${detail}`,
-    "Set DATABASE_URL to a reachable PostgreSQL database, then run npm run db:push before starting the server.",
+    "Set DATABASE_URL to a reachable PostgreSQL database, then run npm run db:migrate before starting the server.",
     "Example: DATABASE_URL=postgresql://postgres:postgres@localhost:5432/clinical_insight_engine",
   ].join("\n");
 }
@@ -158,6 +159,17 @@ export async function verifyDatabaseConnection() {
     throw new DatabaseStartupError(
       formatDatabaseStartupMessage(`PostgreSQL is unreachable. ${detail}`),
     );
+  }
+
+  if (process.env.NODE_ENV === "production") {
+    const { rows: [security] } = await getPool().query<{
+      rls_active: boolean | null;
+    }>("select row_security_active(to_regclass('public.assessments')) as rls_active");
+    if (!security?.rls_active) {
+      throw new DatabaseStartupError(
+        "Assessment row-level security is inactive. Apply database migrations and use an application role without SUPERUSER or BYPASSRLS.",
+      );
+    }
   }
 }
 
