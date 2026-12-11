@@ -11,6 +11,8 @@ const SPA_DOCUMENT_PATHS = new Set([
   "/admin/model-monitoring",
   "/progress",
   "/counterfactual-analysis",
+  "/cohort-discovery",
+  "/cohort",
   "/settings",
   "/login",
   "/forgot-password",

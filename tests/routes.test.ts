@@ -571,7 +571,7 @@ describe("Python inference", () => {
 });
 
 describe("Response shape", () => {
-  it("GET /api/assessments returns paginated shape", async () => {
+  it("GET /api/assessments scopes and filters paginated results", async () => {
     const app = createAuthenticatedApp();
     await registerRoutes(createServer(), app);
 
@@ -601,9 +601,15 @@ describe("Response shape", () => {
       nextCursor: null,
     });
 
-    const res = await request(app).get("/api/assessments");
+    const res = await request(app).get("/api/assessments").query({
+      page: 2, limit: 10, searchTerm: "John", riskCategory: "low", sortBy: "patientName", order: "asc",
+    });
 
     expect(res.status).toBe(200);
+    expect(mockGetAssessments).toHaveBeenLastCalledWith({
+      page: 2, limit: 10, searchTerm: "John", riskCategory: "LOW", sortBy: "patientName", order: "asc",
+      createdBy: "test@example.com",
+    });
     expect(res.body).toHaveProperty("data");
     expect(res.body).toHaveProperty("nextCursor");
     expect(Array.isArray(res.body.data)).toBe(true);
