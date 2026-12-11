@@ -1,5 +1,5 @@
 import React from 'react';
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect } from "react";
 import { Search, X, ShieldAlert, Loader2 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { validateSearchInput } from "@/validation/filterValidation";
@@ -16,47 +16,43 @@ export function AssessmentSearchBar({ value, onSearch, onClear }: AssessmentSear
   const [suggestions, setSuggestions] = useState<string[]>([]);
   const [showDropdown, setShowDropdown] = useState(false);
   const [loading, setLoading] = useState(false);
-  const debounceTimer = useRef<ReturnType<typeof setTimeout>>();
-  const wrapperRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!rejected) return;
+    const timer = window.setTimeout(() => setRejected(false), 3000);
+    return () => window.clearTimeout(timer);
+  }, [rejected]);
 
   useEffect(() => {
-    function handleClickOutside(e: MouseEvent) {
-      if (wrapperRef.current && !wrapperRef.current.contains(e.target as Node)) {
-        setShowDropdown(false);
-      }
-    }
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, []);
-
-  const fetchSuggestions = async (query: string) => {
-    if (query.length < 2) {
+    const query = value.trim();
+    if (!showDropdown || query.length < 2) {
       setSuggestions([]);
-      setShowDropdown(false);
+      setLoading(false);
       return;
     }
-    setLoading(true);
-    try {
-      const data = await ApiClient.get<string[]>(`/api/assessments/autocomplete?q=${encodeURIComponent(query)}`);
-      setSuggestions(data);
-      setShowDropdown(data.length > 0);
-    } catch {
-      setSuggestions([]);
-    } finally {
-      setLoading(false);
-    }
-  };
+    const controller = new AbortController();
+    const { signal } = controller;
+    const timer = window.setTimeout(async () => {
+      setLoading(true);
+      try {
+        const data = await ApiClient.get<string[]>(`/api/assessments/autocomplete?q=${encodeURIComponent(query)}`, { signal });
+        if (!signal.aborted) setSuggestions(Array.isArray(data) ? data : []);
+      } catch {
+        if (!signal.aborted) setSuggestions([]);
+      } finally {
+        if (!signal.aborted) setLoading(false);
+      }
+    }, 300);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [showDropdown, value]);
 
   const handleChange = (raw: string) => {
-    const safe = validateSearchInput(raw, () => {
-      setRejected(true);
-      window.setTimeout(() => setRejected(false), 3000);
-    });
-
-    onSearch(safe);
-
-    if (debounceTimer.current) clearTimeout(debounceTimer.current);
-    debounceTimer.current = setTimeout(() => fetchSuggestions(safe), 300);
+    setRejected(false);
+    onSearch(validateSearchInput(raw, () => setRejected(true)));
+    setSuggestions([]);
+    setShowDropdown(true);
   };
 
   const selectSuggestion = (name: string) => {
@@ -72,7 +68,9 @@ export function AssessmentSearchBar({ value, onSearch, onClear }: AssessmentSear
   };
 
   return (
-    <div className="space-y-2 relative" ref={wrapperRef}>
+    <div className="relative space-y-2" onBlur={(event) => {
+      if (!event.currentTarget.contains(event.relatedTarget)) setShowDropdown(false);
+    }}>
       <label className="sr-only" htmlFor="assessment-search">
         Search assessments
       </label>
@@ -82,7 +80,10 @@ export function AssessmentSearchBar({ value, onSearch, onClear }: AssessmentSear
           id="assessment-search"
           value={value}
           onChange={(event) => handleChange(event.target.value)}
-          onFocus={() => { if (suggestions.length > 0) setShowDropdown(true); }}
+          onFocus={() => setShowDropdown(true)}
+          onKeyDown={(event) => {
+            if (event.key === "Escape") setShowDropdown(false);
+          }}
           placeholder="Search by patient name..."
           className="pl-10 pr-10"
           aria-invalid={rejected}
@@ -106,12 +107,14 @@ export function AssessmentSearchBar({ value, onSearch, onClear }: AssessmentSear
       {showDropdown && suggestions.length > 0 && (
         <ul className="absolute z-50 w-full bg-card border border-border rounded-xl shadow-lg mt-1 max-h-60 overflow-y-auto">
           {suggestions.map((name) => (
-            <li
-              key={name}
-              onClick={() => selectSuggestion(name)}
-              className="px-4 py-2.5 text-sm font-medium text-foreground hover:bg-muted cursor-pointer transition-colors border-b border-border last:border-b-0"
-            >
-              {name}
+            <li key={name} className="border-b border-border last:border-b-0">
+              <button
+                type="button"
+                onClick={() => selectSuggestion(name)}
+                className="w-full break-words px-4 py-2.5 text-left text-sm font-medium text-foreground hover:bg-muted focus-visible:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+              >
+                {name}
+              </button>
             </li>
           ))}
         </ul>

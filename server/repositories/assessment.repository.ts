@@ -649,7 +649,7 @@ export class AssessmentRepository {
 
     if (params.createdBy) filters.push(eq(assessments.createdBy, params.createdBy));
     if (params.gender) filters.push(eq(assessments.gender, params.gender));
-    if (params.smokingHistory) filters.push(eq(assessments.smokingHistory, params.smokingHistory));
+    if (params.smokingHistory) filters.push(ilike(assessments.smokingHistory, params.smokingHistory));
     if (params.hypertension !== undefined) filters.push(eq(assessments.hypertension, params.hypertension));
     if (params.heartDisease !== undefined) filters.push(eq(assessments.heartDisease, params.heartDisease));
     if (params.riskCategory) filters.push(eq(assessments.riskCategory, params.riskCategory));
@@ -693,7 +693,7 @@ export class AssessmentRepository {
       .groupBy(assessments.riskCategory)
       .orderBy(assessments.riskCategory);
 
-    const ageBuckets = `
+    const ageBucket = sql<string>`
       CASE
         WHEN ${assessments.age} < 30 THEN 'Under 30'
         WHEN ${assessments.age} BETWEEN 30 AND 39 THEN '30-39'
@@ -705,11 +705,11 @@ export class AssessmentRepository {
     `;
 
     const ageDist = await db
-      .select({ range: sql<string>`${sql.raw(ageBuckets)}`, count: sql<number>`count(*)` })
+      .select({ range: ageBucket, count: sql<number>`count(*)` })
       .from(assessments)
       .where(where)
-      .groupBy(sql.raw(ageBuckets))
-      .orderBy(sql.raw(ageBuckets));
+      .groupBy(ageBucket)
+      .orderBy(ageBucket);
 
     const genderDist = await db
       .select({ gender: assessments.gender, count: sql<number>`count(*)` })
@@ -725,10 +725,11 @@ export class AssessmentRepository {
       .groupBy(assessments.smokingHistory)
       .orderBy(assessments.smokingHistory);
 
+    const comorbidityFilter = or(eq(assessments.hypertension, true), eq(assessments.heartDisease, true));
     const [comorbidityResult] = await db
       .select({ count: sql<number>`count(*)` })
       .from(assessments)
-      .where(where ? and(where, sql`${assessments.hypertension} = true OR ${assessments.heartDisease} = true`) : sql`${assessments.hypertension} = true OR ${assessments.heartDisease} = true`);
+      .where(and(where, comorbidityFilter));
 
     const total = Number(agg?.total ?? 0);
     const comorbidityCount = Number(comorbidityResult?.count ?? 0);

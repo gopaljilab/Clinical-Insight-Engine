@@ -84,7 +84,7 @@ export default function NurseDashboard() {
               />
             </div>
           ) : (
-            <div className="overflow-x-auto">
+            <div className="overflow-x-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring" role="region" aria-label="Recent assessments table" tabIndex={0}>
               <table className="w-full text-sm">
                 <thead>
                   <tr className="border-b border-slate-200 dark:border-gray-700 text-left text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-gray-800/50">

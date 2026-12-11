@@ -30,14 +30,14 @@ export default function AssessmentSelector({
   };
 
   return (
-    <label className="block text-sm font-semibold text-foreground">
+    <label className="block min-w-0 text-sm font-semibold text-foreground">
       <span className="mb-2 block text-sm font-semibold text-muted-foreground">{label}</span>
       <select
         value={selectedId ?? ""}
         onChange={(event) => onChange(event.target.value)}
         disabled={disabled}
         className={cn(
-          "w-full rounded-2xl border px-4 py-3 text-sm transition-colors focus:outline-none focus:ring-4",
+          "w-full min-w-0 rounded-2xl border px-4 py-3 text-sm transition-colors focus:outline-none focus:ring-4",
           disabled
             ? "border-dashed border-border bg-muted/30 text-muted-foreground cursor-not-allowed opacity-60"
             : "border-border bg-card text-foreground focus:border-blue-600 focus:ring-blue-600/20"

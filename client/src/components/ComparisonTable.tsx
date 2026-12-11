@@ -174,7 +174,7 @@ export default function ComparisonTable({ leftAssessment, rightAssessment }: Com
   const rightCategory = normalizeRiskCategory(rightAssessment.riskCategory);
 
   return (
-    <div className="overflow-x-auto rounded-3xl border border-border bg-card shadow-sm">
+    <div role="region" tabIndex={0} aria-label="Assessment comparison table" className="overflow-x-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring rounded-3xl border border-border bg-card shadow-sm">
       <table className="min-w-full border-collapse text-sm">
         <thead>
           <tr className="bg-muted/50 text-left text-xs uppercase tracking-wide text-muted-foreground">
