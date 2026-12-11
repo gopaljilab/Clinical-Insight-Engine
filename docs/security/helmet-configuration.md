@@ -1,25 +1,7 @@
-# Helmet Configuration
+# Helmet configuration
 
-## Purpose
-We use `helmet` in the Express application to set secure HTTP response headers, mitigating well-known web vulnerabilities like XSS, Clickjacking, and MIME sniffing.
+The [Express entry point](../../server/index.ts) configures Helmet. Production script policy permits scripts from the app's origin and script tags carrying the per-request nonce. The [static frontend handler](../../server/static.ts) injects that nonce into the served React document. Development permits the inline scripts and evaluation needed by the Vite tooling.
 
-## Configuration Defaults
-Our global Express middleware setup uses `helmet()` with strict Content Security Policies (CSP) configured for a modern React frontend.
+The policy allows styles and fonts from the configured Google Fonts origins and images from the app origin and data URLs. The connection policy permits same-origin requests and loopback WebSockets. Frames and plugin objects are disallowed. The backend also sets HSTS and disables Cross-Origin Embedder Policy.
 
-```typescript
-app.use(helmet({
-  contentSecurityPolicy: {
-    directives: {
-      defaultSrc: ["'self'"],
-      scriptSrc: ["'self'", "'unsafe-inline'"],
-      styleSrc: ["'self'", "'unsafe-inline'", "fonts.googleapis.com"],
-      imgSrc: ["'self'", "data:", "blob:"],
-      connectSrc: ["'self'", "https://api.cardioguard.ai"]
-    }
-  },
-  crossOriginEmbedderPolicy: false, // Allows external images if needed
-}));
-```
-
-## Maintenance
-If new external assets (fonts, images, CDNs) are added to the frontend, the CSP `directives` block in the backend `helmet` configuration MUST be updated to whitelist the new domains.
+If you introduce an external asset or connect to another service from the browser, check the affected directive on the host that actually serves the page. A frontend served separately from Express receives headers from that frontend host. Test the production build after changing either configuration.
