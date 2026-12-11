@@ -12,10 +12,7 @@ We take the security of **Clinical-Insight-Engine** seriously. If you discover a
 
 **Please do NOT open a public GitHub issue for security vulnerabilities.**
 
-Instead, please report them via one of the following methods:
-
-1. **GitHub Private Vulnerability Reporting** (preferred): Use the [Security Advisories](../../security/advisories/new) feature on this repository.
-2. **Email**: Contact the maintainer directly via their GitHub profile contact.
+Contact the [project maintainer](https://github.com/gopaljilab) privately to arrange disclosure. If private vulnerability reporting is enabled in the future, use **Report a vulnerability** on the [repository's Security page](https://github.com/gopaljilab/Clinical-Insight-Engine/security).
 
 ### What to Include
 

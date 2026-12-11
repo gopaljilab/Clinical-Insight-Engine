@@ -1,4 +1,6 @@
-# TODO - Clinical Insight Engine
+# Historical build cleanup plan
+
+This checklist records the investigation associated with `tsc-output-2.txt`. For current setup and validation commands, see the [contribution guide](CONTRIBUTING.md#validation).
 
 ## Plan scope
 Fix both:

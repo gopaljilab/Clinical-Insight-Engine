@@ -1,5 +1,7 @@
 import Papa from "papaparse";
-import { useState, useCallback } from "react";
+import { useState, useCallback, useEffect, useRef } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import type { AssessmentResponse } from "@shared/routes";
 import { ApiClient } from "@/lib/apiClient";
 import { buildCsvImportPreview, type ImportPreviewSummary, type ImportAssessmentRow } from "@/utils/csvImportPreview";
 
@@ -15,7 +17,7 @@ export interface BulkImportState {
   step: ImportStep;
   progress: number;
   preview: ImportPreviewSummary | null;
-  results: any[];
+  results: AssessmentResponse[];
   fileName: string;
   fileSize: number;
   error: string | null;
@@ -37,6 +39,26 @@ const INITIAL_STATE: BulkImportState = {
   error: null,
 };
 
+type BatchResponse = {
+  jobId?: string | number;
+  assessments?: AssessmentResponse[];
+};
+
+async function loadBatchResults(jobId: string | number, signal: AbortSignal) {
+  for (let attempt = 0; attempt < 150; attempt += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 2000));
+    signal.throwIfAborted();
+    const job = await ApiClient.get<{ status: string; error?: string; result?: BatchResponse }>(
+      `/api/assessments/jobs/${encodeURIComponent(jobId)}`,
+      { signal },
+    );
+    if (job.status === "completed" && Array.isArray(job.result?.assessments)) return job.result.assessments;
+    if (job.status === "failed") throw new Error(job.error || "The batch could not be processed.");
+    if (job.status === "completed") throw new Error("The import finished without returning its records. Check History before retrying.");
+  }
+  throw new Error("The import is still processing. Check History before submitting the file again.");
+}
+
 /**
  * A React hook to manage file parsing, CSV validation, batch upload, and progress tracking for patient telemetry imports.
  * @returns The result of the operation.
@@ -44,13 +66,18 @@ const INITIAL_STATE: BulkImportState = {
 export function useBulkImport(): BulkImportState & BulkImportActions {
   const [state, setState] = useState<BulkImportState>(INITIAL_STATE);
 
+  const queryClient = useQueryClient();
+  const activeImport = useRef<AbortController | null>(null);
+
+  useEffect(() => () => activeImport.current?.abort(), []);
+
   const reset = useCallback(() => setState(INITIAL_STATE), []);
 
   const parseFile = useCallback(async (file: File) => {
-    setState((s) => ({ ...s, step: "parsing", progress: 10, fileName: file.name, fileSize: file.size, error: null }));
+    setState({ ...INITIAL_STATE, step: "parsing", progress: 10, fileName: file.name, fileSize: file.size });
 
     try {
-      const isExcel = file.name.endsWith(".xlsx") || file.name.endsWith(".xls");
+      const isExcel = /\.xlsx?$/i.test(file.name);
       let parsedRows: Record<string, unknown>[];
 
       if (isExcel) {
@@ -109,38 +136,37 @@ export function useBulkImport(): BulkImportState & BulkImportActions {
   }, []);
 
   const confirmImport = useCallback(async () => {
-    if (!state.preview || state.preview.validRows.length === 0) return;
+    if (!state.preview?.validRows.length || activeImport.current) return;
 
+    const controller = new AbortController();
+    activeImport.current = controller;
+    const { signal } = controller;
     setState((s) => ({ ...s, step: "importing", progress: 70, error: null }));
 
     try {
-      const assessments = state.preview.validRows.map((r) => r.data!) as ImportAssessmentRow[];
-
-      const progressInterval = setInterval(() => {
-        setState((s) => {
-          if (s.progress < 95) return { ...s, progress: s.progress + 2 };
-          return s;
-        });
-      }, 300);
-
-      const data: { assessments?: any[] } = await ApiClient.post("/api/assessments/bulk", { assessments });
-
-      clearInterval(progressInterval);
-      setState((s) => ({
-        ...s,
-        step: "done",
-        progress: 100,
-        results: data.assessments || [],
-      }));
+      const assessments = state.preview.validRows.map((row) => row.data!) as ImportAssessmentRow[];
+      const response = await ApiClient.post<BatchResponse>("/api/assessments/bulk", { assessments }, { signal });
+      const results = response.jobId !== undefined
+        ? await loadBatchResults(response.jobId, signal)
+        : response.assessments;
+      signal.throwIfAborted();
+      if (!Array.isArray(results)) throw new Error("No import results were returned. Check History before retrying.");
+      setState((s) => ({ ...s, step: "done", progress: 100, results }));
+      void queryClient.invalidateQueries({ queryKey: ["/api/assessments"] });
+      void queryClient.invalidateQueries({ queryKey: ["assessments-patient"] });
+      void queryClient.invalidateQueries({ queryKey: ["/api/analytics"] });
     } catch (err: unknown) {
-      setState((s) => ({
-        ...s,
-        step: "error",
-        error: (err as Error).message || "Import failed.",
-        progress: 70,
-      }));
+      if (!signal.aborted) {
+        setState((s) => ({
+          ...s,
+          step: "error",
+          error: (err as Error).message || "Import failed.",
+        }));
+      }
+    } finally {
+      activeImport.current = null;
     }
-  }, [state.preview]);
+  }, [state.preview, queryClient]);
 
   return { ...state, parseFile, confirmImport, reset };
 }

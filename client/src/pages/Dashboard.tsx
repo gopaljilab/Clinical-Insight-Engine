@@ -331,7 +331,7 @@ export default function Dashboard() {
                     <UploadCloud className="h-5 w-5" />
                   </div>
                   <p className="text-lg font-black text-blue-700 dark:text-blue-400">Batch Import</p>
-                  <p className="mt-1 text-xs font-bold uppercase tracking-[0.12em] text-blue-500 dark:text-blue-400">CSV / Excel &rarr;</p>
+                  <p className="mt-1 text-xs font-bold uppercase tracking-[0.12em] text-blue-700 dark:text-blue-300">CSV / Excel &rarr;</p>
                 </a>
               </>
             )}
@@ -411,7 +411,15 @@ export default function Dashboard() {
               </div>
             </div>
 
-            <AssessmentResult assessment={result} onClearResult={handleStartNewAssessment} />
+            <AssessmentResult
+              assessment={result}
+              onClearResult={handleStartNewAssessment}
+              onNoteUpdated={(clinicalNote) => {
+                setResult((current) => current?.id === result.id
+                  ? { ...current, clinicalNote, explainableInsights: null }
+                  : current);
+              }}
+            />
           </section>
         ) : (
         <div className="grid grid-cols-1 gap-4 sm:gap-5 lg:grid-cols-[minmax(0,1.65fr)_minmax(16rem,1fr)] lg:items-start">
@@ -758,7 +766,7 @@ export default function Dashboard() {
                       <div className="space-y-1.5">
                         <div className="flex items-center justify-between gap-2">
                           <label htmlFor="insulin" className={labelClass}>Insulin (mu U/ml)</label>
-                          <span className="text-[11px] font-medium text-[#64748B]">Optional</span>
+                          <span className="text-[11px] font-medium text-muted-foreground">Optional</span>
                         </div>
                         <div className="relative">
                           <input
@@ -782,7 +790,7 @@ export default function Dashboard() {
                       <div className="space-y-1.5">
                         <div className="flex items-center justify-between gap-2">
                           <label htmlFor="skinThickness" className={labelClass}>Skin Thickness (mm)</label>
-                          <span className="text-[11px] font-medium text-[#64748B]">Optional</span>
+                          <span className="text-[11px] font-medium text-muted-foreground">Optional</span>
                         </div>
                         <div className="relative">
                           <input
@@ -865,19 +873,19 @@ export default function Dashboard() {
 
                     <div className="grid grid-cols-3 gap-2.5 text-center">
                       <div className="rounded-xl border border-slate-200/70 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/30 p-3">
-                        <p className="text-[11px] font-medium text-[#64748B]">BMI</p>
+                        <p className="text-[11px] font-medium text-muted-foreground">BMI</p>
                         <p className="mt-1 text-sm font-bold text-[#0F172A] dark:text-slate-100 tabular-nums">
                           {watchedValues.bmi ? `${watchedValues.bmi}` : "—"}
                         </p>
                       </div>
                       <div className="rounded-xl border border-slate-200/70 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/30 p-3">
-                        <p className="text-[11px] font-medium text-[#64748B]">HbA1c</p>
+                        <p className="text-[11px] font-medium text-muted-foreground">HbA1c</p>
                         <p className="mt-1 text-sm font-bold text-[#0F172A] dark:text-slate-100 tabular-nums">
                           {watchedValues.hba1cLevel ? `${watchedValues.hba1cLevel}%` : "—"}
                         </p>
                       </div>
                       <div className="rounded-xl border border-slate-200/70 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/30 p-3">
-                        <p className="text-[11px] font-medium text-[#64748B]">Glucose</p>
+                        <p className="text-[11px] font-medium text-muted-foreground">Glucose</p>
                         <p className="mt-1 text-sm font-bold text-[#0F172A] dark:text-slate-100 tabular-nums">
                           {watchedValues.bloodGlucoseLevel ? `${watchedValues.bloodGlucoseLevel}` : "—"}
                         </p>

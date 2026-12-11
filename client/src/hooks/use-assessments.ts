@@ -120,7 +120,7 @@ export function useDeleteAssessment() {
       return true;
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["assessments"] });
+      queryClient.invalidateQueries({ queryKey: [ASSESSMENTS_LIST_QUERY_KEY] });
       queryClient.invalidateQueries({ queryKey: ["assessments-patient"] });
       toast({
         title: "Assessment deleted",
@@ -345,10 +345,11 @@ export function useUpdateClinicalNote() {
         throw new Error(errorData?.message || "Failed to update clinical note");
       }
 
-      return res.json();
+      return res.json() as Promise<{ clinicalNote: string | null }>;
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: [ASSESSMENTS_LIST_QUERY_KEY] });
+      queryClient.invalidateQueries({ queryKey: ["assessments-patient"] });
       toast({ title: "Clinical note updated successfully" });
     },
     onError: (error: Error) => {

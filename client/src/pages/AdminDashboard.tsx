@@ -9,12 +9,11 @@ import { Switch } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { EmptyState } from "@/components/EmptyState";
 import { useToast } from "@/hooks/use-toast";
 import { formatReadableDate } from "@/utils/dateFormat";
 import { ApiClient } from "@/lib/apiClient";
-
-type Tab = "users" | "audit" | "stats";
 
 type User = {
   id: string;
@@ -42,11 +41,6 @@ type SystemStats = {
   riskDistribution: { category: string; count: number }[];
 };
 
-const tabClass = (active: boolean) =>
-  `px-4 py-2 text-sm font-medium rounded-lg transition-colors ${
-    active ? "bg-blue-600 text-white" : "bg-slate-100 dark:bg-gray-800 text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-gray-700"
-  }`;
-
 function RiskBadge({ category }: { category: string }) {
   const colorMap: Record<string, string> = {
     LOW: "bg-green-100 text-green-700 border-green-200 dark:bg-green-950/40 dark:text-green-400 dark:border-green-900",
@@ -66,10 +60,9 @@ function StatusBadge({ active, verified }: { active: boolean; verified: boolean 
   return <Badge variant="secondary">Unverified</Badge>;
 }
 
-function UsersTab({ active }: { active: boolean }) {
-  const { data, isLoading, refetch } = useQuery<{ data: User[]; total: number }>({
+function UsersTab() {
+  const { data, isLoading, isError, refetch } = useQuery<{ data: User[]; total: number }>({
     queryKey: ["/api/admin/users"],
-    enabled: active,
     queryFn: async () => {
       return ApiClient.get("/api/admin/users");
     },
@@ -79,21 +72,29 @@ function UsersTab({ active }: { active: boolean }) {
   });
   const { toast } = useToast();
 
+  const [updatingUser, setUpdatingUser] = useState<string | null>(null);
   const handleToggleActive = async (userId: string, currentActive: boolean) => {
+    setUpdatingUser(userId);
     try {
-      await ApiClient.requestRaw(`/api/admin/users/${userId}`, {
+      const response = await ApiClient.requestRaw(`/api/admin/users/${userId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ isActive: !currentActive }),
       });
+      if (!response.ok) {
+        const body = await response.json().catch(() => null);
+        throw new Error(body?.message || "Could not update this user.");
+      }
+      await refetch();
       toast({ title: "User updated", description: "User status changed successfully." });
-      refetch();
     } catch (err: any) {
       toast({
         title: "Update failed",
         description: err?.message || "Failed to reach server",
         variant: "destructive",
       });
+    } finally {
+      setUpdatingUser(null);
     }
   };
 
@@ -104,6 +105,8 @@ function UsersTab({ active }: { active: boolean }) {
       </div>
     );
   }
+
+  if (isError) return <EmptyState icon={Users} title="Unable to load users" description="Try again to refresh the user list." actionLabel="Retry" actionOnClick={() => void refetch()} />;
 
   if (data?.data.length === 0) {
     return (
@@ -116,7 +119,7 @@ function UsersTab({ active }: { active: boolean }) {
   }
 
   return (
-    <div className="overflow-x-auto">
+    <div role="region" aria-label="Users table" tabIndex={0} className="overflow-x-auto focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
       <table className="w-full text-sm">
         <thead>
           <tr className="border-b border-slate-200 dark:border-gray-700 text-left text-slate-500 dark:text-slate-400">
@@ -144,6 +147,8 @@ function UsersTab({ active }: { active: boolean }) {
               </td>
               <td className="py-3">
                 <Switch
+                  aria-label={`Active account for ${user.fullName}`}
+                  disabled={updatingUser !== null}
                   checked={user.isActive}
                   onCheckedChange={() => handleToggleActive(user.id, user.isActive)}
                 />
@@ -161,7 +166,7 @@ function UsersTab({ active }: { active: boolean }) {
   );
 }
 
-function AuditLogsTab({ active }: { active: boolean }) {
+function AuditLogsTab() {
   const { toast } = useToast();
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
@@ -179,9 +184,8 @@ function AuditLogsTab({ active }: { active: boolean }) {
   const queryString = queryParams.toString();
   const queryKey = `/api/admin/audit-logs${queryString ? `?${queryString}` : ""}`;
 
-  const { data, isLoading } = useQuery<{ data: AuditLog[]; total: number }>({
+  const { data, isLoading, isError, refetch } = useQuery<{ data: AuditLog[]; total: number }>({
     queryKey: [queryKey],
-    enabled: active,
     queryFn: async () => {
       return ApiClient.get(queryKey);
     },
@@ -193,11 +197,7 @@ function AuditLogsTab({ active }: { active: boolean }) {
       const exportQueryString = queryParams.toString();
       const exportUrl = `/api/admin/audit-logs/export${exportQueryString ? `?${exportQueryString}` : ""}`;
       
-      const response = await fetch(exportUrl, {
-        headers: {
-          'Authorization': `Bearer ${localStorage.getItem('token')}`
-        }
-      });
+      const response = await ApiClient.requestRaw(exportUrl);
       
       if (!response.ok) throw new Error("Failed to export audit logs");
       
@@ -226,28 +226,28 @@ function AuditLogsTab({ active }: { active: boolean }) {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-col md:flex-row gap-4 p-4 bg-slate-50 dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-800">
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-4 flex-1">
+      <div className="flex flex-col gap-4 p-4 bg-slate-50 dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-800">
+        <div className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
           <div className="space-y-1">
-            <label className="text-sm font-medium">Start Date</label>
-            <Input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} />
+            <label htmlFor="audit-start" className="text-sm font-medium">Start Date</label>
+            <Input id="audit-start" type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} />
           </div>
           <div className="space-y-1">
-            <label className="text-sm font-medium">End Date</label>
-            <Input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} />
+            <label htmlFor="audit-end" className="text-sm font-medium">End Date</label>
+            <Input id="audit-end" type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} />
           </div>
           <div className="space-y-1">
-            <label className="text-sm font-medium">User ID</label>
-            <Input placeholder="Filter by User ID" value={userId} onChange={(e) => setUserId(e.target.value)} />
+            <label htmlFor="audit-user" className="text-sm font-medium">User ID</label>
+            <Input id="audit-user" placeholder="Filter by User ID" value={userId} onChange={(e) => setUserId(e.target.value)} />
           </div>
           <div className="space-y-1">
-            <label className="text-sm font-medium">IP Address</label>
-            <Input placeholder="Filter by IP" value={ipAddress} onChange={(e) => setIpAddress(e.target.value)} />
+            <label htmlFor="audit-ip" className="text-sm font-medium">IP Address</label>
+            <Input id="audit-ip" placeholder="Filter by IP" value={ipAddress} onChange={(e) => setIpAddress(e.target.value)} />
           </div>
           <div className="space-y-1">
-            <label className="text-sm font-medium">Status</label>
+            <label htmlFor="audit-status" className="text-sm font-medium">Status</label>
             <Select value={status} onValueChange={setStatus}>
-              <SelectTrigger>
+              <SelectTrigger id="audit-status">
                 <SelectValue placeholder="Select Status" />
               </SelectTrigger>
               <SelectContent>
@@ -269,6 +269,8 @@ function AuditLogsTab({ active }: { active: boolean }) {
         <div className="flex justify-center py-12">
           <Loader2 className="h-8 w-8 animate-spin text-blue-600" />
         </div>
+      ) : isError ? (
+        <EmptyState icon={Shield} title="Unable to load audit logs" description="Try again to refresh the log entries." actionLabel="Retry" actionOnClick={() => void refetch()} />
       ) : data?.data.length === 0 ? (
         <EmptyState
           icon={Shield}
@@ -276,7 +278,7 @@ function AuditLogsTab({ active }: { active: boolean }) {
           description="There are currently no security audit logs matching your filters."
         />
       ) : (
-        <div className="overflow-x-auto">
+        <div role="region" aria-label="Audit logs table" tabIndex={0} className="overflow-x-auto focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-slate-200 dark:border-gray-700 text-left text-slate-500 dark:text-slate-400">
@@ -318,10 +320,9 @@ function AuditLogsTab({ active }: { active: boolean }) {
   );
 }
 
-function StatsTab({ active }: { active: boolean }) {
-  const { data, isLoading } = useQuery<SystemStats>({
+function StatsTab() {
+  const { data, isLoading, isError, refetch } = useQuery<SystemStats>({
     queryKey: ["/api/admin/stats"],
-    enabled: active,
     queryFn: async () => {
       return ApiClient.get("/api/admin/stats");
     },
@@ -335,6 +336,8 @@ function StatsTab({ active }: { active: boolean }) {
       </div>
     );
   }
+
+  if (isError) return <EmptyState icon={Activity} title="Unable to load statistics" description="Try again to refresh system statistics." actionLabel="Retry" actionOnClick={() => void refetch()} />;
 
   return (
     <div className="space-y-6">
@@ -379,8 +382,6 @@ function StatsTab({ active }: { active: boolean }) {
 }
 
 export default function AdminDashboard() {
-  const [tab, setTab] = useState<Tab>("stats");
-
   return (
     <AppLayout>
       <div className="mx-auto max-w-6xl px-4 py-8">
@@ -389,25 +390,20 @@ export default function AdminDashboard() {
           <h1 className="text-2xl font-bold text-slate-800 dark:text-gray-100">Admin Dashboard</h1>
         </div>
 
-        <div className="mb-6 flex gap-2">
-          <button className={tabClass(tab === "stats")} onClick={() => setTab("stats")}>
-            System Stats
-          </button>
-          <button className={tabClass(tab === "users")} onClick={() => setTab("users")}>
-            Users
-          </button>
-          <button className={tabClass(tab === "audit")} onClick={() => setTab("audit")}>
-            Audit Logs
-          </button>
-        </div>
-
-        <Card>
-          <CardContent className="pt-6">
-            {tab === "users" && <UsersTab active />}
-            {tab === "audit" && <AuditLogsTab active />}
-            {tab === "stats" && <StatsTab active />}
-          </CardContent>
-        </Card>
+        <Tabs defaultValue="stats">
+          <TabsList aria-label="Administration" className="grid h-auto w-full grid-cols-3 text-foreground sm:inline-grid sm:w-auto">
+            <TabsTrigger value="stats" className="min-h-11 whitespace-normal px-2">System Stats</TabsTrigger>
+            <TabsTrigger value="users" className="min-h-11 px-2">Users</TabsTrigger>
+            <TabsTrigger value="audit" className="min-h-11 whitespace-normal px-2">Audit Logs</TabsTrigger>
+          </TabsList>
+          <Card className="mt-4">
+            <CardContent className="px-4 pt-4 sm:px-6 sm:pt-6">
+              <TabsContent value="stats" className="mt-0"><StatsTab /></TabsContent>
+              <TabsContent value="users" className="mt-0"><UsersTab /></TabsContent>
+              <TabsContent value="audit" className="mt-0"><AuditLogsTab /></TabsContent>
+            </CardContent>
+          </Card>
+        </Tabs>
       </div>
     </AppLayout>
   );

@@ -4,7 +4,7 @@ Migration `0007_patient_portal_access.sql` enables and forces row-level security
 
 ## Production database setup
 
-Use the migration role to apply the journal on a journal-managed database. On an existing database provisioned outside the journal, verify the existing schema before applying `migrations/0007_patient_portal_access.sql` in a transaction. The [deployment guide](../production-deployment.md#patient-portal-upgrade) describes both paths.
+Use the migration role to apply the journal on a journal-managed database. On an existing database provisioned outside the journal, verify the existing schema before applying `migrations/0007_patient_portal_access.sql` in a transaction. The [migration guide](../database/drizzle-migrations.md) describes both paths.
 
 Create the backend login separately from the migration role. In a `psql` session authenticated as the migration role, set its password with the interactive prompt.
 
@@ -19,13 +19,13 @@ Apply [the backend grants](../../script/grant-app-database-access.sql) with the 
 psql "$CIE_MIGRATION_URL" -v ON_ERROR_STOP=1 --single-transaction -f script/grant-app-database-access.sql
 ```
 
-Set the backend service's `DATABASE_URL` to the `cie_app` login and verify the connection before redeploying. On Supabase's shared session pooler, use `cie_app.<project-ref>` as the connection username. Keep the migration credentials separate from the backend's environment.
+Set the backend service's `DATABASE_URL` to the `cie_app` login and verify the connection before redeploying. On Supabase's shared session pooler, use the session-mode endpoint on port 5432 and `cie_app.<project-ref>` as the connection username. Set `DB_SSL=true` for the hosted connection. Keep the migration credentials separate from the backend's environment.
 
 ```sql
 SELECT current_user, row_security_active('public.assessments'::regclass);
 ```
 
-The runtime connection should return `cie_app` and `true`.
+The runtime connection should return `cie_app` and `true`. If startup reports inactive row-level security, use this check against the same connection the app uses. Verify migration `0007` and that the effective role has neither `SUPERUSER` nor `BYPASSRLS`.
 
 ## Request and worker scope
 

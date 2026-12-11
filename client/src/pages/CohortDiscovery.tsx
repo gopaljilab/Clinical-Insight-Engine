@@ -18,12 +18,12 @@ interface CohortData {
   riskDistribution: { category: string; count: number }[];
   ageDistribution: { range: string; count: number }[];
   genderDistribution: { gender: string; count: number }[];
-  smokingDistribution: { history: string; count: number }[];
+  smokingDistribution: { status: string; count: number }[];
   total: number;
-  avgRiskScore: number | string;
-  avgBmi: number | string;
-  avgHba1c: number | string;
-  avgGlucose: number | string;
+  avgRiskScore: number | string | null;
+  avgBmi: number | string | null;
+  avgHba1c: number | string | null;
+  avgGlucose: number | string | null;
   comorbidityRate: number | string;
 }
 
@@ -57,11 +57,11 @@ export default function CohortDiscovery() {
     return p.toString();
   }, [applied]);
 
-  const { data, isLoading, error } = useQuery({
+  const { data, isLoading, error, refetch } = useQuery({
     queryKey: ["/api/assessments/cohort", queryString],
     queryFn: async () => {
       if (!queryString) return null;
-      return ApiClient.get<any>(`/api/assessments/cohort?${queryString}`);
+      return ApiClient.get<CohortData>(`/api/assessments/cohort?${queryString}`);
     },
   });
 
@@ -105,29 +105,31 @@ export default function CohortDiscovery() {
 
   const smokingDistData = useMemo(() => {
     if (!data?.smokingDistribution) return [];
-    return data.smokingDistribution.map((d: any) => ({ name: d.status, value: d.count }));
+    return data.smokingDistribution.map((d) => ({ name: d.status, value: d.count }));
   }, [data]);
 
-  const renderFilterInput = (label: string, key: string, type = "number", placeholder = "") => (
-    <div className="flex flex-col gap-1">
-      <label className="text-xs font-semibold text-muted-foreground">{label}</label>
+  const renderFilterInput = (label: string, key: keyof typeof defaultFilters, placeholder: string) => (
+    <div className="flex min-w-0 flex-col gap-1">
+      <label htmlFor={key} className="text-xs font-semibold text-muted-foreground">{label}</label>
       <input
-        type={type}
+        id={key}
+        type="number"
         placeholder={placeholder}
-        value={(filters as any)[key]}
+        value={filters[key]}
         onChange={(e) => setFilters((prev) => ({ ...prev, [key]: e.target.value }))}
-        className="h-9 rounded-lg border border-border bg-background px-3 text-sm focus:outline-none focus:ring-2 focus:ring-primary/50"
+        className="h-9 w-full min-w-0 rounded-lg border border-border bg-background px-3 text-sm focus:outline-none focus:ring-2 focus:ring-primary/50"
       />
     </div>
   );
 
-  const renderSelect = (label: string, key: string, options: { value: string; label: string }[]) => (
-    <div className="flex flex-col gap-1">
-      <label className="text-xs font-semibold text-muted-foreground">{label}</label>
+  const renderSelect = (label: string, key: keyof typeof defaultFilters, options: { value: string; label: string }[]) => (
+    <div className="flex min-w-0 flex-col gap-1">
+      <label htmlFor={key} className="text-xs font-semibold text-muted-foreground">{label}</label>
       <select
-        value={(filters as any)[key]}
+        id={key}
+        value={filters[key]}
         onChange={(e) => setFilters((prev) => ({ ...prev, [key]: e.target.value }))}
-        className="h-9 rounded-lg border border-border bg-background px-3 text-sm focus:outline-none focus:ring-2 focus:ring-primary/50"
+        className="h-9 w-full min-w-0 rounded-lg border border-border bg-background px-3 text-sm focus:outline-none focus:ring-2 focus:ring-primary/50"
       >
         <option value="">Any</option>
         {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
@@ -173,8 +175,8 @@ export default function CohortDiscovery() {
 
         <Card className="border-border bg-card shadow-sm">
           <CardHeader className="pb-3">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex min-w-0 flex-wrap items-center gap-2">
                 <Filter className="w-5 h-5 text-primary" />
                 <CardTitle className="text-lg">Filters</CardTitle>
                 {activeFilterCount > 0 && (
@@ -194,35 +196,35 @@ export default function CohortDiscovery() {
             </div>
           </CardHeader>
           <CardContent>
-            <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-3">
-              <div className="col-span-2 md:col-span-1">
-                <p className="text-xs font-bold text-muted-foreground mb-2">Age Range</p>
-                <div className="flex gap-2">
-                  {renderFilterInput("Min", "minAge", "number", "0")}
-                  {renderFilterInput("Max", "maxAge", "number", "120")}
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 2xl:grid-cols-6">
+              <fieldset className="col-span-2 min-w-0">
+                <legend className="mb-2 text-sm font-semibold">Age Range</legend>
+                <div className="grid grid-cols-2 gap-2">
+                  {renderFilterInput("Min age", "minAge", "0")}
+                  {renderFilterInput("Max age", "maxAge", "120")}
                 </div>
-              </div>
-              <div className="col-span-2 md:col-span-1">
-                <p className="text-xs font-bold text-muted-foreground mb-2">BMI Range</p>
-                <div className="flex gap-2">
-                  {renderFilterInput("Min", "minBmi", "number", "10")}
-                  {renderFilterInput("Max", "maxBmi", "number", "80")}
+              </fieldset>
+              <fieldset className="col-span-2 min-w-0">
+                <legend className="mb-2 text-sm font-semibold">BMI Range</legend>
+                <div className="grid grid-cols-2 gap-2">
+                  {renderFilterInput("Min BMI", "minBmi", "10")}
+                  {renderFilterInput("Max BMI", "maxBmi", "80")}
                 </div>
-              </div>
-              <div className="col-span-2 md:col-span-1">
-                <p className="text-xs font-bold text-muted-foreground mb-2">HbA1c Range</p>
-                <div className="flex gap-2">
-                  {renderFilterInput("Min", "minHba1c", "number", "3")}
-                  {renderFilterInput("Max", "maxHba1c", "number", "20")}
+              </fieldset>
+              <fieldset className="col-span-2 min-w-0">
+                <legend className="mb-2 text-sm font-semibold">HbA1c Range</legend>
+                <div className="grid grid-cols-2 gap-2">
+                  {renderFilterInput("Min HbA1c", "minHba1c", "3")}
+                  {renderFilterInput("Max HbA1c", "maxHba1c", "20")}
                 </div>
-              </div>
-              <div className="col-span-2 md:col-span-1">
-                <p className="text-xs font-bold text-muted-foreground mb-2">Glucose Range</p>
-                <div className="flex gap-2">
-                  {renderFilterInput("Min", "minGlucose", "number", "30")}
-                  {renderFilterInput("Max", "maxGlucose", "number", "600")}
+              </fieldset>
+              <fieldset className="col-span-2 min-w-0">
+                <legend className="mb-2 text-sm font-semibold">Glucose Range</legend>
+                <div className="grid grid-cols-2 gap-2">
+                  {renderFilterInput("Min glucose", "minGlucose", "30")}
+                  {renderFilterInput("Max glucose", "maxGlucose", "600")}
                 </div>
-              </div>
+              </fieldset>
               {renderSelect("Gender", "gender", [{ value: "Male", label: "Male" }, { value: "Female", label: "Female" }, { value: "Other", label: "Other" }])}
               {renderSelect("Smoking", "smokingHistory", [{ value: "Never", label: "Never" }, { value: "Former", label: "Former" }, { value: "Current", label: "Current" }])}
               {renderSelect("Hypertension", "hypertension", [{ value: "true", label: "Yes" }, { value: "false", label: "No" }])}
@@ -241,7 +243,7 @@ export default function CohortDiscovery() {
             <AlertTriangle className="w-10 h-10 text-destructive" />
             <p className="text-lg text-destructive">Failed to load cohort data.</p>
             <p className="text-sm text-muted-foreground">{error instanceof Error ? error.message : "Please try again."}</p>
-            <button onClick={handleApply} className="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90">
+            <button onClick={() => void refetch()} className="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90">
               Retry
             </button>
           </div>
@@ -319,14 +321,19 @@ export default function CohortDiscovery() {
                   <CardDescription className="text-muted-foreground">By risk category</CardDescription>
                 </CardHeader>
                 <CardContent className="h-[260px]">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <PieChart>
-                      <Pie data={riskDistData} cx="50%" cy="50%" innerRadius={50} outerRadius={90} paddingAngle={4} dataKey="value" label={({ name, percent }) => `${name} ${(percent * 100).toFixed(0)}%`}>
-                        {riskDistData.map((entry: any, i: number) => <Cell key={`rc-${i}`} fill={entry.color} />)}
-                      </Pie>
-                      <Tooltip contentStyle={{ background: "hsl(var(--popover))", border: "1px solid hsl(var(--border))", borderRadius: "8px", color: "hsl(var(--popover-foreground))" }} />
-                    </PieChart>
-                  </ResponsiveContainer>
+                  <ul className="sr-only" aria-label="Risk distribution">
+                    {riskDistData.map((entry: { name: string; value: number }) => <li key={entry.name}>{entry.name}: {entry.value}</li>)}
+                  </ul>
+                  <div aria-hidden="true" className="h-full">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <PieChart>
+                        <Pie rootTabIndex={-1} data={riskDistData} cx="50%" cy="50%" innerRadius="40%" outerRadius="64%" paddingAngle={4} dataKey="value" label={({ name, percent }) => `${name} ${(percent * 100).toFixed(0)}%`}>
+                          {riskDistData.map((entry: any, i: number) => <Cell key={`rc-${i}`} fill={entry.color} />)}
+                        </Pie>
+                        <Tooltip contentStyle={{ background: "hsl(var(--popover))", border: "1px solid hsl(var(--border))", borderRadius: "8px", color: "hsl(var(--popover-foreground))" }} />
+                      </PieChart>
+                    </ResponsiveContainer>
+                  </div>
                 </CardContent>
               </Card>
 
@@ -355,14 +362,19 @@ export default function CohortDiscovery() {
                   <CardDescription className="text-muted-foreground">By gender</CardDescription>
                 </CardHeader>
                 <CardContent className="h-[260px]">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <PieChart>
-                      <Pie data={genderDistData} cx="50%" cy="50%" innerRadius={45} outerRadius={80} paddingAngle={4} dataKey="value" label={({ name, percent }) => `${name} ${(percent * 100).toFixed(0)}%`}>
-                        {genderDistData.map((_: any, i: number) => <Cell key={`gd-${i}`} fill={i === 0 ? "#818cf8" : "#f472b6"} />)}
-                      </Pie>
-                      <Tooltip contentStyle={{ background: "hsl(var(--popover))", border: "1px solid hsl(var(--border))", borderRadius: "8px", color: "hsl(var(--popover-foreground))" }} />
-                    </PieChart>
-                  </ResponsiveContainer>
+                  <ul className="sr-only" aria-label="Gender distribution">
+                    {genderDistData.map((entry: { name: string; value: number }) => <li key={entry.name}>{entry.name}: {entry.value}</li>)}
+                  </ul>
+                  <div aria-hidden="true" className="h-full">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <PieChart>
+                        <Pie rootTabIndex={-1} data={genderDistData} cx="50%" cy="50%" innerRadius="40%" outerRadius="64%" paddingAngle={4} dataKey="value" label={({ name, percent }) => `${name} ${(percent * 100).toFixed(0)}%`}>
+                          {genderDistData.map((_: any, i: number) => <Cell key={`gd-${i}`} fill={i === 0 ? "#818cf8" : "#f472b6"} />)}
+                        </Pie>
+                        <Tooltip contentStyle={{ background: "hsl(var(--popover))", border: "1px solid hsl(var(--border))", borderRadius: "8px", color: "hsl(var(--popover-foreground))" }} />
+                      </PieChart>
+                    </ResponsiveContainer>
+                  </div>
                 </CardContent>
               </Card>
 

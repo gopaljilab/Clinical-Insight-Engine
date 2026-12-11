@@ -2,17 +2,43 @@
   "entryPoints": [
     "server/services",
     "server/utils",
-    "client/src/hooks"
+    "client/src/hooks",
+    "shared/schema.ts",
+    "shared/routes.ts",
+    "shared/dateParser.ts",
+    "client/src/utils/csvImportPreview.ts"
   ],
   "entryPointStrategy": "expand",
   "out": "docs/typedoc",
   "tsconfig": "tsconfig.json",
   "exclude": [
     "**/*.test.ts",
+    "**/*.test.tsx",
     "**/*.spec.ts",
+    "**/*.spec.tsx",
     "**/node_modules/**"
   ],
   "name": "Clinical Insight Engine - Developer Documentation",
   "includeVersion": true,
-  "plugin": []
+  "plugin": [],
+  "readme": "none",
+  "gitRevision": "main",
+  "sourceLinkTemplate": "https://github.com/gopaljilab/Clinical-Insight-Engine/blob/{gitRevision}/{path}#L{line}",
+  "navigationLinks": {
+    "Documentation": "https://github.com/gopaljilab/Clinical-Insight-Engine/blob/main/docs/README.md",
+    "GitHub": "https://github.com/gopaljilab/Clinical-Insight-Engine"
+  },
+  "intentionallyNotExported": [
+    "EmailService",
+    "PythonDaemonManager",
+    "ReportScheduler",
+    "State",
+    "Toast",
+    "Action",
+    "CheckerInput",
+    "AnalyzerInput",
+    "NavigatorInput",
+    "ExplainerInput",
+    "ToasterToast"
+  ]
 }

@@ -267,8 +267,8 @@ export const cohortQuerySchema = z.object({
     return undefined;
   }).optional(),
   smokingHistory: z.enum(["Never", "Former", "Current"]).optional(),
-  hypertension: z.coerce.boolean().optional(),
-  heartDisease: z.coerce.boolean().optional(),
+  hypertension: z.enum(["true", "false"]).transform((value) => value === "true").optional(),
+  heartDisease: z.enum(["true", "false"]).transform((value) => value === "true").optional(),
   riskCategory: z.string().optional().transform((val) => val ? val.trim().toUpperCase() : undefined)
     .refine((val) => !val || ["LOW", "MODERATE", "HIGH"].includes(val), { message: "Invalid risk category" }),
   startDate: z.string().optional().refine(isIso8601Date, { message: "startDate must be ISO 8601 (YYYY-MM-DD)" }),

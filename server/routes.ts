@@ -316,26 +316,6 @@ export async function registerRoutes(
   );
 
 
-  app.get(api.assessments.list.path, requireAuth, requireVerified, async (req, res) => {
-    try {
-      const userEmail = req.session.user?.email;
-      const cursorStr = req.query.cursor as string;
-      const limitStr = req.query.limit as string;
-      const cursor = cursorStr ? parseInt(cursorStr, 10) : undefined;
-      const limit = limitStr ? parseInt(limitStr, 10) : 50;
-
-      const assessments = await storage.getAssessments(limit, cursor, userEmail);
-
-      res.json(assessments);
-
-    } catch (err) {
-      res.status(500).json({
-        message: "Failed to fetch assessments"
-      });
-    }
-  });
-
-
   /**
    * GET /api/assessments/search
    *

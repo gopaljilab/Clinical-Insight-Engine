@@ -108,11 +108,11 @@ describe("AppLayout navigation structure", () => {
     expect(openMenuBtn).toHaveAttribute("aria-expanded", "false");
 
     fireEvent.click(openMenuBtn);
-    const closeButtons = screen.getAllByRole("button", { name: /close.*menu/i });
-    expect(closeButtons[0]).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("dialog", { name: /open.*menu/i })).toBeInTheDocument();
+    expect(openMenuBtn).toHaveAttribute("aria-expanded", "true");
 
-    fireEvent.keyDown(window, { key: "Escape" });
+    fireEvent.keyDown(document, { key: "Escape" });
     expect(screen.getByRole("button", { name: /open.*menu/i })).toHaveAttribute("aria-expanded", "false");
-    expect(openMenuBtn).toHaveFocus();
+    await waitFor(() => expect(openMenuBtn).toHaveFocus());
   });
 });

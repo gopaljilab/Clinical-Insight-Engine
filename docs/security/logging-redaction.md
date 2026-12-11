@@ -1,27 +1,5 @@
-# Logging and PII Redaction
+# Logging and sensitive fields
 
-## Regulatory Requirements
+The [Node logger](../../server/logger.ts) writes structured Pino logs and masks recognized sensitive object keys. These include patient names, emails, passwords, tokens, and clinical fields such as diagnoses and symptoms. The [Python redaction middleware](../../app/middleware/phi_redaction.py) handles data passed through that middleware and is enabled by default.
 
-To maintain HIPAA/GDPR compliance, Protected Health Information (PHI) and Personally Identifiable Information (PII) must never be written to plaintext logs.
-
-## Redaction Strategy
-
-Our logging utility (Winston/Pino) is configured to automatically scrub sensitive keys from JSON payloads before writing to standard out.
-
-### Scrubbed Fields
-- `patientName`
-- `email`
-- `socialSecurityNumber`
-- `address`
-
-### Log Formatting Example
-```json
-// Incoming request payload
-{ "patientName": "John Doe", "age": 45, "bmi": 28.5 }
-
-// Safe log output
-{ "patientName": "[REDACTED]", "age": 45, "bmi": 28.5 }
-```
-
-> [!CAUTION]
-> If you add new PII fields to the `schema.ts` definition, you MUST add the field name to the redaction dictionary in the logging middleware.
+Key-based masking has limited context when values are embedded in free text, URLs, error messages, or stack traces. Log event names, request IDs, and safe record identifiers. Keep credentials, contact details, file contents, and patient values out of messages and diagnostic examples. When you add a field that can hold sensitive data, review how it reaches the logs and use a synthetic fixture to verify redaction.

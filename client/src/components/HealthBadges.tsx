@@ -59,27 +59,6 @@ export const HealthBadges: FC<HealthBadgesProps> = ({
       {badges.length === 0 ? (
         <div className="rounded-3xl border border-dashed border-border bg-background p-6 text-sm text-muted-foreground">
           {t("healthBadges.emptyDesc")}
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 opacity-60 grayscale cursor-not-allowed">
-          {[1, 2, 3].map((i) => (
-            <div key={i} className="group rounded-3xl border border-dashed border-border bg-background/50 p-5">
-              <div className="flex items-center gap-3">
-                <span className="inline-flex h-11 w-11 items-center justify-center rounded-2xl border border-muted bg-muted/20 text-muted-foreground">
-                  <Activity className="h-5 w-5 opacity-50" />
-                </span>
-                <div className="min-w-0 flex-1 space-y-2">
-                  <div className="h-4 w-3/4 rounded bg-muted/40" />
-                  <div className="h-3 w-full rounded bg-muted/30" />
-                </div>
-              </div>
-              <div className="mt-4 flex items-center justify-between gap-2">
-                <Badge variant="outline" className="uppercase tracking-[0.2em] text-[10px] text-muted-foreground">
-                  {t("healthBadges.locked")}
-                </Badge>
-                <span className="text-[10px] text-muted-foreground">{t("healthBadges.needsMoreData")}</span>
-              </div>
-            </div>
-          ))}
-        </div>
         </div>
       ) : (
         <TooltipProvider delayDuration={200}>
@@ -90,7 +69,7 @@ export const HealthBadges: FC<HealthBadgesProps> = ({
               return (
                 <Tooltip key={badge.id}>
                   <TooltipTrigger asChild>
-                    <div className="group rounded-3xl border border-border bg-background p-5 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md cursor-help">
+                    <div tabIndex={0} className="group rounded-3xl border border-border bg-background p-5 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-help">
                       <div className="flex items-center gap-3">
                         <span className={cn("inline-flex h-11 w-11 items-center justify-center rounded-2xl border", colorClass)}>
                           <Icon className="h-5 w-5" />
