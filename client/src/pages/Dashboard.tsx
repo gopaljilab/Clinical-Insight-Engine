@@ -210,14 +210,7 @@ export default function Dashboard() {
 
   const showFullWidthResult = Boolean(result && !isEditingInputs && !isPending);
 
-  const bmiIndicator = useMemo(() => {
-    const val = Number(watchedValues.bmi);
-    if (!watchedValues.bmi || isNaN(val)) return null;
-    if (val < 18.5) return { label: "Underweight", bg: "bg-blue-50 text-blue-700 border border-blue-100 dark:bg-blue-950/20 dark:text-blue-300 dark:border-blue-900/30" };
-    if (val < 25) return { label: "Normal", bg: "bg-emerald-50 text-emerald-700 border border-emerald-100 dark:bg-emerald-950/20 dark:text-emerald-300 dark:border-emerald-900/30" };
-    if (val < 30) return { label: "Overweight", bg: "bg-amber-50 text-amber-700 border border-amber-100 dark:bg-amber-950/20 dark:text-amber-300 dark:border-amber-900/30" };
-    return { label: "Obese", bg: "bg-rose-50 text-rose-700 border border-rose-100 dark:bg-rose-950/20 dark:text-rose-300 dark:border-rose-900/30" };
-  }, [watchedValues.bmi]);
+  const bmiInput = formSchema.shape.bmi.safeParse(watchedValues.bmi);
 
   const hba1cIndicator = useMemo(() => {
     const val = Number(watchedValues.hba1cLevel);
@@ -273,20 +266,16 @@ export default function Dashboard() {
       <AppLayout>
       <TooltipProvider delayDuration={300}>
         <div className="space-y-6 lg:space-y-8">
-        <div className="grid gap-5 lg:grid-cols-[1fr_auto] lg:items-end">
+        <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_auto] xl:items-end">
           <div>
-            <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-blue-200/70 dark:border-blue-800/60 bg-blue-50 dark:bg-blue-950/50 px-3.5 py-1.5 text-xs font-semibold text-[#1D4ED8] dark:text-blue-300">
-              <span className="h-2 w-2 rounded-full bg-emerald-500" aria-hidden="true" />
-              Clinical AI workspace
-            </div>
             <h1 className="text-3xl sm:text-4xl font-bold font-display text-[#0F172A] dark:text-slate-100 tracking-tight">
               {showFullWidthResult ? "Assessment Workspace" : "New Assessment"}
             </h1>
             <p className="text-[#64748B] dark:text-slate-400 mt-1.5 text-sm sm:text-base max-w-2xl leading-relaxed">
-              Diabetes-risk screening workspace (educational and research prototype).
+              Enter patient information and review a research risk estimate.
             </p>
             {!showFullWidthResult && (
-              <div className="mt-4">
+              <div className="mt-3">
                 <SmartFhirConnect onDataLoaded={(data) => {
                   const allowedKeys = [
                     "patientName", "gender", "age", "hypertension", "heartDisease",
@@ -302,9 +291,9 @@ export default function Dashboard() {
             )}
           </div>
 
-<div className="grid grid-cols-1 gap-3 sm:grid-cols-4 lg:min-w-115">
+          <div className="grid min-w-0 grid-cols-2 gap-3 sm:grid-cols-4 xl:w-115">
             {assessments.length === 0 ? (
-              <div className="sm:col-span-4">
+              <div className="col-span-full">
                 <EmptyState
                   icon={Activity}
                   title={t('dashboard.emptyState.title')}
@@ -324,21 +313,21 @@ export default function Dashboard() {
                   return (
                     <VengeanceSpotlightCard
                       key={stat.label}
-                      className="rounded-2xl border border-border bg-card p-4 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md hover:shadow-blue-500"
+                      className="min-w-0 rounded-xl border border-border bg-card p-3 shadow-xs transition-shadow hover:shadow-sm sm:p-3.5"
                     >
-                      <div className="mb-3 flex h-9 w-9 items-center justify-center rounded-xl bg-blue-50 dark:bg-blue-950 text-blue-600 dark:text-blue-400">
+                      <div className="mb-2 flex h-8 w-8 items-center justify-center rounded-lg bg-blue-50 dark:bg-blue-950 text-blue-600 dark:text-blue-400">
                         <Icon className="h-5 w-5" />
                       </div>
                       <p className="text-lg font-black text-foreground">{stat.value}</p>
-                      <p className="mt-1 text-xs font-bold uppercase tracking-[0.12em] text-slate-400 dark:text-slate-500">{stat.label}</p>
+                      <p className="mt-0.5 text-xs font-medium leading-snug text-slate-600 dark:text-slate-400">{stat.label}</p>
                     </VengeanceSpotlightCard>
                   );
                 })}
                 <a
                   href="/import"
-                  className="group rounded-2xl border-2 border-dashed border-blue-200 dark:border-blue-900 bg-blue-50/50 dark:bg-blue-950/20 p-4 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md hover:border-blue-400 dark:hover:border-blue-700 hover:bg-blue-50 dark:hover:bg-blue-950/40 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2"
+                  className="group min-w-0 rounded-xl border border-blue-200 dark:border-blue-900 bg-blue-50/50 dark:bg-blue-950/20 p-3 shadow-xs transition-colors sm:p-3.5 hover:border-blue-400 dark:hover:border-blue-700 hover:bg-blue-50 dark:hover:bg-blue-950/40 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2"
                 >
-                  <div className="mb-3 flex h-9 w-9 items-center justify-center rounded-xl bg-blue-100 dark:bg-blue-900 text-blue-600 dark:text-blue-400 group-hover:bg-blue-200 dark:group-hover:bg-blue-800 transition-colors">
+                  <div className="mb-2 flex h-8 w-8 items-center justify-center rounded-lg bg-blue-100 dark:bg-blue-900 text-blue-600 dark:text-blue-400 group-hover:bg-blue-200 dark:group-hover:bg-blue-800 transition-colors">
                     <UploadCloud className="h-5 w-5" />
                   </div>
                   <p className="text-lg font-black text-blue-700 dark:text-blue-400">Batch Import</p>
@@ -425,12 +414,12 @@ export default function Dashboard() {
             <AssessmentResult assessment={result} onClearResult={handleStartNewAssessment} />
           </section>
         ) : (
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,45fr)_minmax(0,55fr)] lg:items-start">
+        <div className="grid grid-cols-1 gap-4 sm:gap-5 lg:grid-cols-[minmax(0,1.65fr)_minmax(16rem,1fr)] lg:items-start">
           <div className="print:hidden min-w-0">
             <form
               id="assessment-form"
               onSubmit={handleSubmit(onSubmit)}
-              className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-card p-5 sm:p-6 shadow-xs transition-all duration-200"
+              className="@container scroll-mt-20 rounded-2xl border border-slate-200 bg-card p-4 shadow-xs dark:border-slate-800 sm:p-5 lg:scroll-mt-6"
             >
                 <div className="mb-6 pb-4 border-b border-slate-200/80 dark:border-slate-800 space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -487,8 +476,8 @@ export default function Dashboard() {
                     <h3 className={sectionHeadingClass}>
                       <UserCircle className="w-4 h-4 text-[#2563EB]" aria-hidden="true" /> 1. Patient Information
                     </h3>
-                    <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-3">
-                      <div className="space-y-1.5 sm:col-span-2">
+                    <div className="mt-4 grid grid-cols-1 gap-4 @min-[22rem]:grid-cols-3">
+                      <div className="min-w-0 space-y-1.5 @min-[22rem]:col-span-2">
                         <label htmlFor="patientName" className={labelClass}>Patient Name</label>
                         <input
                           id="patientName"
@@ -535,7 +524,7 @@ export default function Dashboard() {
                         )}
                       </div>
 
-                      <div className="space-y-1.5 sm:col-span-3">
+                      <div className="col-span-full space-y-1.5">
                         <span id="gender-label" className={labelClass}>Gender</span>
                         <div
                           role="group"
@@ -554,12 +543,12 @@ export default function Dashboard() {
                         {errors.gender && <p role="alert" className="text-xs font-semibold text-[#DC2626] mt-1">{errors.gender.message}</p>}
                       </div>
 
-                      <div className="space-y-1.5 sm:col-span-3">
+                      <div className="col-span-full space-y-1.5">
                         <span id="smoking-label" className={labelClass}>Smoking History</span>
                         <div
                           role="group"
                           aria-labelledby="smoking-label"
-                          className={`grid grid-cols-2 gap-1 rounded-xl bg-slate-200/70 dark:bg-slate-800 p-1 transition-all duration-150 sm:grid-cols-4 ${errors.smokingHistory ? "ring-2 ring-red-500 bg-red-50/40 dark:bg-red-950/20" : ""}`}
+                          className={`grid grid-cols-2 gap-1 rounded-xl bg-slate-200/70 dark:bg-slate-800 p-1 transition-all duration-150 @min-[25rem]:grid-cols-4 ${errors.smokingHistory ? "ring-2 ring-red-500 bg-red-50/40 dark:bg-red-950/20" : ""}`}
                         >
                           {[{ value: "never", label: "Never" }, { value: "former", label: "Former" }, { value: "current", label: "Current" }, { value: "No Info", label: "Not recorded" }].map(({ value, label }) => (
                             <label key={value} className="flex-1 cursor-pointer">
@@ -601,11 +590,6 @@ export default function Dashboard() {
                               </TooltipContent>
                             </Tooltip>
                           </div>
-                          {bmiIndicator && (
-                            <span className={`text-[10px] uppercase tracking-wider px-2 py-0.5 rounded-full font-bold border ${bmiIndicator.bg}`}>
-                              {bmiIndicator.label}
-                            </span>
-                          )}
                         </div>
                         <div className="relative">
                           <input
@@ -630,7 +614,7 @@ export default function Dashboard() {
                         ) : (
                           <p id="bmi-guidance" className="text-xs text-[#64748B] dark:text-slate-400">Enter BMI in kg/m², typically 18.5–30+.</p>
                         )}
-                        <BMIClassificationHelper bmi={watchedValues.bmi} />
+                        <BMIClassificationHelper bmi={bmiInput.success ? bmiInput.data : undefined} />
                       </div>
 
                       <div className="space-y-1.5">
@@ -859,48 +843,24 @@ export default function Dashboard() {
             </div>
 
             <section aria-label={t("dashboard.liveRiskPanel")} className="min-w-0 lg:sticky lg:top-6">
-              <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-card p-5 sm:p-6 shadow-xs space-y-5">
-                <div className="flex items-center justify-between gap-3 border-b border-slate-200/80 dark:border-slate-800 pb-4">
-                  <div>
-                    <h2 className="text-base font-bold text-[#0F172A] dark:text-slate-100">Real-Time Risk Panel</h2>
-                    <p className="text-xs text-[#64748B] dark:text-slate-400">Instant preview as core fields are completed</p>
-                  </div>
-                  <span className="rounded-full bg-slate-100 dark:bg-slate-800 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#64748B] dark:text-slate-400">
-                    Auto updating
-                  </span>
+              <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-card p-4 sm:p-5 shadow-xs space-y-4">
+                <div className="border-b border-slate-200/80 pb-3 dark:border-slate-800">
+                  <h2 className="text-base font-bold text-[#0F172A] dark:text-slate-100">Real-Time Risk Panel</h2>
+                  <p className="mt-1 text-xs text-[#64748B] dark:text-slate-400">
+                    Updates as you complete the required fields.
+                  </p>
                 </div>
 
                 {!parsedForPreview.success && (
-                  <div className="space-y-5">
-                    <div className="flex flex-col items-center justify-center p-6 bg-slate-50/70 dark:bg-slate-900/40 rounded-xl border border-slate-200/70 dark:border-slate-800/70 relative overflow-hidden">
-                      <div className="relative w-32 h-32 flex items-center justify-center">
-                        <svg className="w-full h-full transform -rotate-90" viewBox="0 0 100 100" aria-hidden="true">
-                          <circle
-                            cx="50"
-                            cy="50"
-                            r="42"
-                            className="stroke-slate-200 dark:stroke-slate-800 fill-none"
-                            strokeWidth="8"
-                          />
-                          <circle
-                            cx="50"
-                            cy="50"
-                            r="42"
-                            className="stroke-blue-500/25 fill-none"
-                            strokeWidth="8"
-                            strokeDasharray="264"
-                            strokeDashoffset="180"
-                            strokeLinecap="round"
-                          />
-                        </svg>
-                        <div className="absolute flex flex-col items-center justify-center text-center">
-                          <span className="text-lg font-bold text-slate-400 dark:text-slate-500 tabular-nums">—%</span>
-                          <span className="text-[10px] font-medium uppercase tracking-wider text-slate-400">Pending</span>
-                        </div>
+                  <div className="space-y-3">
+                    <div className="flex items-start gap-3 rounded-xl border border-slate-200/70 bg-slate-50/70 p-3.5 dark:border-slate-800/70 dark:bg-slate-900/40">
+                      <Activity className="mt-0.5 h-4 w-4 shrink-0 text-blue-600 dark:text-blue-400" aria-hidden="true" />
+                      <div>
+                        <p className="text-sm font-semibold text-slate-800 dark:text-slate-100">Awaiting required inputs</p>
+                        <p className="mt-1 text-xs leading-5 text-[#64748B] dark:text-slate-400">
+                          Add name, age, BMI, HbA1c, and blood glucose to see the modeled risk drivers.
+                        </p>
                       </div>
-                      <p className="mt-3 text-xs text-center text-[#64748B] dark:text-slate-400 max-w-xs">
-                        Enter Name, Age, BMI, HbA1c, and Blood Glucose to preview modeled risk drivers.
-                      </p>
                     </div>
 
                     <div className="grid grid-cols-3 gap-2.5 text-center">
@@ -927,7 +887,7 @@ export default function Dashboard() {
                 )}
 
                 {previewPending && (
-                  <div className="flex items-center gap-2 text-sm text-[#64748B] dark:text-slate-400">
+                  <div role="status" className="flex items-center gap-2 text-sm text-[#64748B] dark:text-slate-400">
                     <MedicalLoader type="cross" size="sm" className="h-4 w-4" />
                     Updating risk preview...
                   </div>

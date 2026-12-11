@@ -52,6 +52,23 @@ describe("Dashboard Redesign 2.0 layout & state transitions", () => {
     window.scrollTo = vi.fn();
   });
 
+  it("shows a pending risk preview and only classifies a valid BMI", () => {
+    render(<Dashboard />);
+    const bmi = screen.getByRole("spinbutton", { name: /body mass index/i });
+
+    expect(screen.getByText("Awaiting required inputs")).toBeInTheDocument();
+    expect(screen.queryByText(/BMI category:/i)).not.toBeInTheDocument();
+
+    fireEvent.change(bmi, { target: { value: "0" } });
+    expect(screen.queryByText(/BMI category:/i)).not.toBeInTheDocument();
+
+    fireEvent.change(bmi, { target: { value: "24" } });
+    expect(screen.getByText("BMI category: Healthy weight")).toBeInTheDocument();
+
+    fireEvent.change(bmi, { target: { value: "" } });
+    expect(screen.queryByText(/BMI category:/i)).not.toBeInTheDocument();
+  });
+
   it("organizes inputs into 4 clinical sections with completion progress and switches to full-width State B on submit", async () => {
     mockCreateAssessment.mockImplementation((values, options) => {
       options?.onSuccess?.({

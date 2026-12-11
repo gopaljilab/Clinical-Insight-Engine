@@ -113,5 +113,6 @@ describe("AppLayout navigation structure", () => {
 
     fireEvent.keyDown(window, { key: "Escape" });
     expect(screen.getByRole("button", { name: /open.*menu/i })).toHaveAttribute("aria-expanded", "false");
+    expect(openMenuBtn).toHaveFocus();
   });
 });
