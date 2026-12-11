@@ -2,19 +2,17 @@
 
 ## Architecture
 
-`vercel.json` builds `dist/public` only. It serves the Vite frontend and does not deploy the Express API or its Python inference daemon. Deploy the Docker application as a persistent Node/Python backend (for example, a container service), and configure Vercel to call that backend. The production image packages the verified `diabetes_model.pkl`, its HMAC signature, and its manifest. Startup validates the artifact SHA-256, signature, manifest, and dataset hash against the release value; it fails closed instead of silently training a different artifact.
+`vercel.json` builds `dist/public` only. It serves the Vite frontend and does not deploy the Express API or its Python inference daemon. Deploy the Docker application as a persistent Node/Python backend. The Vercel configuration proxies same-origin API requests to the configured backend. The production image packages the verified `diabetes_model.pkl`, its HMAC signature, and its manifest. Startup validates the artifact SHA-256, signature, manifest, and dataset hash against the release value; it fails closed instead of silently training a different artifact.
 
 ## Vercel frontend settings
 
 - Build command: `npm run build`
 - Output directory: `dist/public`
-- Build environment variable: `VITE_API_BASE=https://<your-api-host>` (origin only, no trailing slash)
-
-The frontend uses relative `/api` URLs when `VITE_API_BASE` is unset. That only works when the API is served by the same origin, which the current Vercel configuration does not do.
+- Leave `VITE_API_BASE` unset when using the same-origin rewrites in `vercel.json`. Point the rewrites at the intended backend so the browser can use same-origin session cookies.
 
 ## Backend image and hosting requirements
 
-Run the Docker image on a persistent container service that supports Node.js 22 and Python and routes public HTTP traffic to container port `5000`. Vercel's current static output does not host the Express process or persistent Python daemon. `docker-compose.yml` is development-only: it mounts the source tree and runs `drizzle-kit push` at startup; do not use it for production.
+Run the Docker image on a persistent container service that supports Node.js 22 and Python 3.12 and routes public HTTP traffic to container port `5000`. Vercel's current static output does not host the Express process or persistent Python daemon. `docker-compose.yml` is development-only: it mounts the source tree and runs the migration journal at startup; do not use it for production.
 
 For Render, choose the **Docker** runtime so the existing Dockerfile supplies both Node and Python. A native Node runtime that logs `npm ci` may install the JavaScript packages successfully but does not provide this application's bundled Python runtime and daemon. The repository pins Node.js 22.23.4 in `.nvmrc` and limits `engines.node` to Node 22; Render's `NODE_VERSION` dashboard variable takes precedence over repository version files, so remove or update any existing `NODE_VERSION=20` override. `.npmrc` sets `legacy-peer-deps=true` because the committed lockfile was produced with that resolver option; this makes plain `npm ci` use a compatible dependency tree. npm documents that `npm ci` must use the same tree-shaping options as the lockfile.
 
@@ -34,7 +32,7 @@ Configure these on the backend service, never as Vite build variables:
 - `NODE_ENV=production`
 - `PORT` (provided by the container host)
 - `TRUST_PROXY_HOPS` (non-negative integer matching the backend host's actual proxy chain; defaults to `0`. Never set Express trust proxy to boolean `true`.)
-- `DATABASE_URL` and the database provider's required TLS settings
+- `DATABASE_URL` for a restricted application role and the database provider's required TLS settings
 - `SESSION_SECRET` (long random value)
 - `SESSION_COOKIE_SECURE=true` (secure session cookies are required for public production origins; the explicit `false` override is honored only for loopback HTTP testing)
 - `JWT_SECRET` (separate random value, at least 32 characters; required at startup in production)
@@ -65,19 +63,15 @@ The current training artifact contains insulin and skin-thickness features in ad
 1. Build and deploy the Docker backend with the production secrets above.
 2. Check `https://<your-api-host>/health`; confirm `api_available: true`, `model_loaded: true`, and `prediction_method: "ml_model"`.
    Record `training_manifest`; confirm its full artifact SHA-256 starts with `model_version`, and compare the dataset hash, training config, preprocessing config, and runtime versions with the intended release.
-3. Set `VITE_API_BASE` in the Vercel project's Production environment and redeploy the frontend.
-4. Confirm the browser's assessment request goes to the backend origin and that CORS permits the exact Vercel origin.
+3. Verify the production frontend rewrites to the intended backend and redeploy the frontend if the rewrite changed.
+4. Confirm sign-in and assessment creation in a browser with the deployed frontend origin allowlisted.
 5. Run the synthetic patient through the API and verify the response includes `prediction_method`, `model_version`, and `fallback_used: false`.
 6. Temporarily test an unavailable model in a non-production environment; the API must return 503 and the UI must offer retry without retaining an old score.
 
-Before applying migration 0006, compare the configured database host/project reference and database name with the deployment owner's intended target. Once the target is confirmed and migration is authorized, inspect the connection identity and existing columns, then apply only this migration:
+## Patient portal upgrade
 
-```sh
-psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -Atc "select current_database(), current_user, inet_server_addr();"
-psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -Atc "select column_name from information_schema.columns where table_schema='public' and table_name='assessments' and column_name in ('prediction_method','model_version','fallback_used') order by column_name;"
-psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f migrations/0006_prediction_provenance.sql
-```
+Apply the migration before releasing the application. For a journal-managed database, set `DATABASE_URL` to the verified migration connection and run `npm run db:migrate`. For a historically unjournaled database, check its schema and prior changes before applying `migrations/0007_patient_portal_access.sql` with the migration role. The application role needs ordinary table and sequence grants and must be subject to row-level security.
 
-The migration is idempotent, but verify the identity before those commands. Never substitute `drizzle-kit push` against production. After deployment, set `VITE_API_BASE` to the actual public backend origin in Vercel's **Production** environment and rebuild/redeploy. To verify the built frontend bundle on a build machine, run `VITE_API_BASE=https://<actual-backend-origin> npm run build` and `rg -l --fixed-strings 'https://<actual-backend-origin>' dist/public/assets`; use the real origin in both commands, not the placeholder.
+The migration leaves historical assessments unlinked. The clinician confirms the patient's identity and shares the individual assessment to an active, verified portal account. See [patient portal enrollment and sharing](security/postgres-rls.md#patient-enrollment-and-sharing).
 
-Vercel environment values and backend secrets must be set in their respective dashboards. This repository does not contain access to either dashboard, so those settings and production verification require the deployment owner.
+Verify the deployed environment and browser workflow after the release.

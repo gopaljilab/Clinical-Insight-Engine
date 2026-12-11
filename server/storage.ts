@@ -90,11 +90,9 @@ export interface IStorage {
   createModelVersion(data: InsertModelVersion): Promise<ModelVersion>;
   getModelDatasetStats(): Promise<{ classBalance: Record<string, number>; featureStats: Record<string, { mean: number; std: number }>; totalSamples: number } | null>;
   getPatientUserByEmail(email: string): Promise<PatientUser | undefined>;
-  getPatientUserByPatientName(patientName: string): Promise<PatientUser | undefined>;
   getPatientUserById(id: string): Promise<PatientUser | undefined>;
-  createPatientUser(data: InsertPatientUser): Promise<PatientUser>;
+  registerPatientWithOtp(data: InsertPatientUser, otp: string, expiresAt: Date): Promise<PatientUser | undefined>;
   updatePatientEmailVerified(id: string, verified: boolean): Promise<PatientUser>;
-  createPatientOtp(patientUserId: string, otp: string, expiresAt: Date): Promise<void>;
   replacePatientOtp(patientUserId: string, otp: string, expiresAt: Date): Promise<void>;
   verifyPatientOtpAndSetVerified(patientUser: PatientUser, code: string): Promise<VerifyOutcome>;
   getAssessmentsByPatientName(patientName: string, limit?: number, offset?: number, createdBy?: string, startDate?: string, endDate?: string): Promise<{ data: Assessment[]; total: number }>;
@@ -285,24 +283,16 @@ export class DatabaseStorage implements IStorage {
     return this.patientUserRepository.findByEmail(email);
   }
 
-  async getPatientUserByPatientName(patientName: string): Promise<PatientUser | undefined> {
-    return this.patientUserRepository.findByPatientName(patientName);
-  }
-
   async getPatientUserById(id: string): Promise<PatientUser | undefined> {
     return this.patientUserRepository.findById(id);
   }
 
-  async createPatientUser(data: InsertPatientUser): Promise<PatientUser> {
-    return this.patientUserRepository.create(data);
+  async registerPatientWithOtp(data: InsertPatientUser, otp: string, expiresAt: Date): Promise<PatientUser | undefined> {
+    return this.patientAuthRepository.registerWithOtp(data, otp, expiresAt);
   }
 
   async updatePatientEmailVerified(id: string, verified: boolean): Promise<PatientUser> {
     return this.patientUserRepository.updateEmailVerified(id, verified);
-  }
-
-  async createPatientOtp(patientUserId: string, otp: string, expiresAt: Date): Promise<void> {
-    return this.patientAuthRepository.createPatientOtp(patientUserId, otp, expiresAt);
   }
 
   async replacePatientOtp(patientUserId: string, otp: string, expiresAt: Date): Promise<void> {
@@ -319,6 +309,18 @@ export class DatabaseStorage implements IStorage {
 
   async getPatientTrends(patientName: string, createdBy?: string) {
     return this.assessmentRepository.getPatientTrends(patientName, createdBy);
+  }
+
+  async getPortalAssessments(patientUserId: string, limit: number, offset: number) {
+    return this.assessmentRepository.getPortalAssessments(patientUserId, limit, offset);
+  }
+
+  async getPortalTrends(patientUserId: string) {
+    return this.assessmentRepository.getPortalTrends(patientUserId);
+  }
+
+  async setPortalAssessmentAccess(id: number, patientUserId: string | null) {
+    return this.assessmentRepository.setPortalAssessmentAccess(id, patientUserId);
   }
 
   async getTrendsDashboardData(patientName: string, startDate?: string, endDate?: string) {

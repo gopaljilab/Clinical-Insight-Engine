@@ -16,7 +16,7 @@ function injectNonce(html: string, nonce: string): string {
 
 export function serveStatic(
   app: Express,
-  distPath = path.resolve(getProjectRoot(import.meta?.url), "dist", "public"),
+  distPath = path.resolve(getProjectRoot(import.meta.url), "dist", "public"),
 ) {
   if (!fs.existsSync(distPath)) {
     throw new Error(

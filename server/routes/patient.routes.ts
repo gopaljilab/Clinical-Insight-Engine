@@ -1,5 +1,7 @@
 import { Router, type Request, type Response, type NextFunction } from "express";
 import { rateLimit } from "express-rate-limit";
+import { rlsContextMiddleware } from "../middleware/rlsContext";
+import { secureSessionCookie } from "../config/sessionCookie";
 import { verifyToken } from "../services/auth/tokenValidator";
 import {
   registerPatient,
@@ -13,6 +15,11 @@ import {
 const router = Router();
 
 const PATIENT_SESSION_COOKIE = "patient_session";
+
+router.use((_req, res, next) => {
+  res.setHeader("Cache-Control", "private, no-store");
+  next();
+});
 
 const patientAuthLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
@@ -76,14 +83,14 @@ router.post("/auth/verify-otp", verifyOtpLimiter, verifyPatientOTP);
 router.post("/auth/logout", (_req: Request, res: Response) => {
   res.clearCookie(PATIENT_SESSION_COOKIE, {
     httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
+    secure: secureSessionCookie(),
     sameSite: "strict",
     path: "/",
   });
   return res.json({ success: true });
 });
 router.get("/auth/me", requirePatientAuth, getMe);
-router.get("/assessments", requirePatientAuth, getAssessments);
-router.get("/trends", requirePatientAuth, getTrends);
+router.get("/assessments", requirePatientAuth, rlsContextMiddleware, getAssessments);
+router.get("/trends", requirePatientAuth, rlsContextMiddleware, getTrends);
 
 export default router;

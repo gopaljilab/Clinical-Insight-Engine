@@ -754,7 +754,8 @@ def interpret_predictions_batch(model, scaler, features, input_data_list, cov_be
     
     if uncached_indices:
         X_uncached = X_input[uncached_indices]
-        X_scaled = scaler.transform(X_uncached)
+        scaler_input = pd.DataFrame(X_uncached, columns=features) if hasattr(scaler, "feature_names_in_") else X_uncached
+        X_scaled = scaler.transform(scaler_input)
         classes = list(getattr(model, "classes_", [0, 1]))
         if 1 not in classes:
             raise ValueError("Trained model does not contain the positive class")

@@ -25,6 +25,7 @@ import {
 import { setCsrfToken, requireCsrfToken } from "./middleware/csrf";
 import { rateLimit } from "express-rate-limit";
 import { getPool } from "./db";
+import { withRlsTransaction } from "./db-rls";
 import { MLService, pythonDaemon, mlConcurrency, calculateClinicalFallback, generateRequestFingerprint, isPythonAvailable, type PredictionResult } from "./services/mlService";
 import { getAssessmentQueue, getPythonExecutable, getQueueMetrics, verifyRedisConnection } from "./queue";
 import { execFile } from "child_process";
@@ -44,7 +45,7 @@ import { canAccessPatientRecord } from "./services/authz/patient-access";
 import { logAccessAttempt } from "./security/access-audit";
 import { resolveAnalyzePyPath } from "./utils/paths";
 
-const analyzePyPath = resolveAnalyzePyPath(import.meta?.url);
+const analyzePyPath = resolveAnalyzePyPath(import.meta.url);
 
 function execFileAsync(file: string, args: string[], options: any): Promise<{ stdout: string; stderr: string }> {
   return new Promise((resolve, reject) => {
@@ -75,10 +76,10 @@ async function seedDatabase() {
     logger.warn("[DEV] Using default admin credentials. Set ADMIN_EMAIL and ADMIN_PASSWORD env vars for production.");
   }
 
-  const existingAdmin = await storage.getUserByEmail("admin@clinical-insight-engine.dev");
-  if (!existingAdmin) {
+  let admin = await storage.getUserByEmail(email);
+  if (!admin) {
     const adminPasswordHash = bcrypt.hashSync(password, 10);
-    await storage.createUser({
+    admin = await storage.createUser({
       fullName: "System Admin",
       email,
       medicalLicenseNumber: "ADMIN-000001",
@@ -90,7 +91,8 @@ async function seedDatabase() {
     logger.info("Admin user seeded successfully.");
   }
 
-  const existing = await storage.getAssessments();
+  const seedIdentity = { userId: admin.id, email: admin.email, role: admin.role ?? "PROVIDER" };
+  const existing = await withRlsTransaction(seedIdentity, () => storage.getAssessments());
   if (existing.data && existing.data.length !== 0) return;
 
   logger.info("Seeding database with sample assessments...");
@@ -144,9 +146,7 @@ async function seedDatabase() {
     },
   ];
 
-  for (const sample of samples) {
-    await storage.createAssessment(sample);
-  }
+  await withRlsTransaction(seedIdentity, () => storage.createAssessmentsBatch(samples));
 
   logger.info("Seeding complete!");
 }
@@ -326,7 +326,6 @@ export async function registerRoutes(
 
       const assessments = await storage.getAssessments(limit, cursor, userEmail);
 
-      res.setHeader('Cache-Control', 'private, max-age=30, must-revalidate');
       res.json(assessments);
 
     } catch (err) {

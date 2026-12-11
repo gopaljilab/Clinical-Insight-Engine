@@ -31,7 +31,6 @@ const FEATURES = [
 ];
 
 const COMPLIANCE_BADGES = [
-  { label: "HIPAA Compliant" },
   { label: "SOC 2" },
   { label: "GDPR" },
   { label: "256-bit Encryption" },

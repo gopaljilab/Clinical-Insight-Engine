@@ -88,10 +88,8 @@ async function verifyJobOwnership(
   try {
     const queue = getAssessmentQueue();
     if (!queue) {
-      // Queue unavailable — allow the connection but log a warning.
-      // The client will still receive progress updates if they happen.
-      logger.warn({ jobId }, "[WS] Queue unavailable, skipping job ownership check");
-      return true;
+      ws.close(1013, "Assessment queue unavailable");
+      return false;
     }
 
     const job = await queue.getJob(jobId);
@@ -102,7 +100,7 @@ async function verifyJobOwnership(
     }
 
     const jobUserId = (job.data as Record<string, unknown>)?.userId as string | undefined;
-    if (jobUserId && jobUserId !== userId) {
+    if (!jobUserId || jobUserId !== userId) {
       logger.warn(
         { jobId, requestUserId: userId, jobUserId },
         "[WS] Job ownership mismatch — userId does not own this job"
@@ -114,8 +112,8 @@ async function verifyJobOwnership(
     return true;
   } catch (err) {
     logger.warn({ err, jobId }, "[WS] Error verifying job ownership");
-    // On error, allow the connection to avoid blocking legitimate clients
-    return true;
+    ws.close(1013, "Assessment queue unavailable");
+    return false;
   }
 }
 

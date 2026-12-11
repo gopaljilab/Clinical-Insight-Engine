@@ -38,11 +38,11 @@ import { initAssessmentSocket } from "./socket/assessmentSocket";
 import { initNotesSocket } from "./socket/notesSocket";
 import { rlsContextMiddleware } from "./middleware/rlsContext";
 import { createCorsMiddleware } from "./middleware/cors";
-import { drainRlsClients, getPoolMetrics } from "./db-rls";
+import { getPoolMetrics } from "./db-rls";
 import {
   resolveTrustProxyHops,
   shouldTrustSessionProxy,
-  shouldUseSecureSessionCookie,
+  secureSessionCookie,
 } from "./config/sessionCookie";
 
 import compression from "compression";
@@ -130,11 +130,7 @@ app.use(
     }),
     cookie: {
       httpOnly: true,
-      secure: shouldUseSecureSessionCookie({
-        nodeEnv: process.env.NODE_ENV,
-        secureOverride: process.env.SESSION_COOKIE_SECURE,
-        appUrl: process.env.APP_URL,
-      }),
+      secure: secureSessionCookie(),
       sameSite: "lax",
       maxAge: 15 * 60 * 1000, // 15 minutes
     },
@@ -285,8 +281,8 @@ registerOpenApiDocs(app);
   app.use("/api/assessments", rlsContextMiddleware);
   app.use("/api/analytics", rlsContextMiddleware);
   app.use("/api/exports", rlsContextMiddleware);
-  app.use("/api/patients", rlsContextMiddleware);
-  app.use("/api/patient", rlsContextMiddleware);
+  app.use("/api/ingest", rlsContextMiddleware);
+  app.use("/api/upload", rlsContextMiddleware);
   app.use("/api/admin", rlsContextMiddleware);
   // Register protected patient EMR/EHR integration endpoints
   app.use("/api/patients", generalLimiter, patientsRouter);
@@ -359,7 +355,6 @@ registerOpenApiDocs(app);
       logger.info({ source: "express", metrics: getPoolMetrics() }, "Pool metrics before drain");
       await closeQueue();
       logger.info({ source: "express" }, "Assessment queue closed");
-      await drainRlsClients();
       await closePool();
       logger.info({ source: "express" }, "Database pool closed");
       process.exit(0);

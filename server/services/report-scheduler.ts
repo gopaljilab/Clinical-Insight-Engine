@@ -1,7 +1,8 @@
 import cron from "node-cron";
 import { getDb } from "../db";
+import { withRlsTransaction } from "../db-rls";
 import { users, assessments } from "@shared/schema";
-import { eq, gte } from "drizzle-orm";
+import { and, eq, gte, or } from "drizzle-orm";
 import { emailService } from "./email.service";
 
 class ReportScheduler {
@@ -31,7 +32,7 @@ class ReportScheduler {
       const subscribedUsers = await db
         .select()
         .from(users)
-        .where(eq(users.reportFrequency, frequency));
+        .where(and(eq(users.reportFrequency, frequency), eq(users.isActive, true), eq(users.emailVerified, true)));
 
       if (subscribedUsers.length === 0) {
         console.log(`No users subscribed for ${frequency} reports.`);
@@ -47,51 +48,28 @@ class ReportScheduler {
         pastDate.setDate(now.getDate() - 7);
       }
 
-      const recentAssessments = await db
-        .select()
-        .from(assessments)
-        .where(gte(assessments.createdAt, pastDate));
-
-      const totalAssessments = recentAssessments.length;
-      const highRiskAssessments = recentAssessments.filter(
-        (a) => (a.riskCategory || "").toUpperCase() === "HIGH"
-      ).length;
-
-      // 3. Format the email
       const timeframeStr = frequency === "daily" ? "Past 24 Hours" : "Past 7 Days";
-      
-      const emailHtml = `
-        <div style="font-family: sans-serif; max-w: 600px; margin: 0 auto; color: #333;">
-          <h2 style="color: #2563eb;">Clinical Insight Engine - ${frequency.charAt(0).toUpperCase() + frequency.slice(1)} Summary</h2>
-          <p>Here is the high-level patient cohort statistics for the ${timeframeStr.toLowerCase()}:</p>
-          
-          <div style="background-color: #f3f4f6; padding: 15px; border-radius: 8px; margin: 20px 0;">
-            <ul style="list-style: none; padding: 0; margin: 0; font-size: 16px;">
-              <li style="margin-bottom: 10px;"><strong>Total Assessments:</strong> ${totalAssessments}</li>
-              <li style="margin-bottom: 10px;"><strong>New High-Risk Patients:</strong> ${highRiskAssessments}</li>
-              <li><strong>Cohort Trend:</strong> ${
-                highRiskAssessments > (totalAssessments * 0.5) 
-                  ? "<span style='color: #dc2626;'>Action Required</span>" 
-                  : "<span style='color: #16a34a;'>Stable</span>"
-              }</li>
-            </ul>
-          </div>
-          
-          <p style="font-size: 12px; color: #6b7280; margin-top: 30px;">
-            You are receiving this email because your report frequency is set to ${frequency}.
-            To change this, visit the Settings panel in the Clinical Insight Engine dashboard.
-          </p>
-        </div>
-      `;
+      const emailSubject = `Clinical Insight Engine - ${frequency} Summary Report`;
 
-      const emailSubject = `[Clinical Insight Engine] ${frequency.charAt(0).toUpperCase() + frequency.slice(1)} Summary Report`;
-
-      // 4. Send the emails
       for (const user of subscribedUsers) {
+        const identity = { userId: user.id, email: user.email, role: user.role ?? "PROVIDER" };
+        const recent = await withRlsTransaction(identity, (tx) =>
+          tx.select({ riskCategory: assessments.riskCategory }).from(assessments)
+            .where(and(gte(assessments.createdAt, pastDate), or(
+              eq(assessments.ownerId, user.id),
+              eq(assessments.userId, user.id),
+              eq(assessments.createdBy, user.email),
+            ))),
+        );
+        const highRisk = recent.filter((assessment) => assessment.riskCategory === "HIGH").length;
+
         await emailService.sendEmail({
           to: user.email,
           subject: emailSubject,
-          html: emailHtml,
+          html: `<h2>Assessment summary · ${timeframeStr}</h2>
+            <p>Total assessments: ${recent.length}</p>
+            <p>High-risk assessments: ${highRisk}</p>
+            <p>Manage report frequency in your dashboard settings.</p>`,
         });
       }
 

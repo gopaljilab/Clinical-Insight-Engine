@@ -230,7 +230,7 @@ export function downloadBulkAssessmentPdf(assessments: BulkExportAssessment[]): 
     yy = labelVal("Risk Category:", fmt(a.riskCategory), yy);
     yy = labelVal("Prediction Method:", a.fallbackUsed || a.predictionMethod === "rule_based"
       ? "Clinical rule-based estimate (not ML)"
-      : a.predictionMethod === "ml_model" ? "ML model probability" : "Unknown (not recorded)", yy);
+      : a.predictionMethod === "ml_model" ? "ML research score" : "Unknown (not recorded)", yy);
     yy = labelVal("Model Version:", a.modelVersion ?? "Unknown (not recorded)", yy);
 
     // Risk factors

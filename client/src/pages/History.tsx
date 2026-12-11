@@ -33,6 +33,9 @@ import {
 import { Checkbox } from "@/components/ui/checkbox";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { useTranslation } from "react-i18next";
 import { ApiClient } from "@/lib/apiClient";
 
@@ -97,8 +100,12 @@ export default function History() {
 
   // Filter drawer state
   const [filterSheetOpen, setFilterSheetOpen] = useState(false);
+  const [portalAssessment, setPortalAssessment] = useState<Assessment | null>(null);
+  const [portalEmail, setPortalEmail] = useState("");
+  const [portalSaving, setPortalSaving] = useState(false);
+  const [portalError, setPortalError] = useState("");
 
-  const { data, isLoading, error } = useAssessments({
+  const { data, isLoading, error, refetch } = useAssessments({
     page: currentPage,
     limit: PAGE_SIZE,
     sortBy: sortField,
@@ -107,6 +114,26 @@ export default function History() {
 
   const assessmentsData = data;
   const assessments = data?.data ?? [];
+
+  async function savePortalAccess(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!portalAssessment) return;
+    setPortalSaving(true);
+    setPortalError("");
+    try {
+      const result = await ApiClient.put<{ shared: boolean }>(
+        `/api/assessments/${portalAssessment.id}/portal-access`,
+        { email: portalAssessment.patientUserId ? null : portalEmail.trim() },
+      );
+      await refetch();
+      setPortalAssessment(null);
+      toast({ title: result.shared ? "Assessment shared" : "Patient portal access revoked" });
+    } catch (error) {
+      setPortalError(error instanceof Error ? error.message : "Could not update patient portal access.");
+    } finally {
+      setPortalSaving(false);
+    }
+  }
 
   const { mutate: deleteAssessment } = useDeleteAssessment();
 
@@ -373,28 +400,8 @@ export default function History() {
 
   const [, setLocation] = useLocation();
 
-  function reloadToForm(assessment: Partial<Assessment>) {
-    const draft = {
-      patientName: assessment.patientName ?? "",
-      gender: assessment.gender,
-      age: assessment.age,
-      hypertension: assessment.hypertension,
-      heartDisease: assessment.heartDisease,
-      smokingHistory: assessment.smokingHistory,
-      bmi: assessment.bmi,
-      hba1cLevel: assessment.hba1cLevel,
-      bloodGlucoseLevel: assessment.bloodGlucoseLevel,
-    };
-
-    try {
-      localStorage.setItem(
-        "clinical-insight-assessment-draft",
-        JSON.stringify(draft)
-      );
-      setLocation("/dashboard");
-    } catch (e) {
-      console.error("Failed to set draft:", e);
-    }
+  function reloadToForm(assessment: Assessment) {
+    setLocation(`/dashboard?assessment=${assessment.id}`);
   }
 
   function escapeHtml(value: unknown): string {
@@ -819,7 +826,7 @@ export default function History() {
                           {assessment.fallbackUsed || assessment.predictionMethod === "rule_based"
                             ? "Rule-based estimate — not ML"
                             : assessment.predictionMethod === "ml_model"
-                              ? `ML model probability · ${assessment.modelVersion || "version unknown"}`
+                              ? `ML research score · ${assessment.modelVersion || "version unknown"}`
                               : "Prediction method unknown"}
                         </p>
                       </td>
@@ -842,6 +849,20 @@ export default function History() {
                             <FileText className="w-4 h-4" />
                             Export
                           </button>
+                          {assessment.id && (
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              onClick={() => {
+                                setPortalEmail("");
+                                setPortalError("");
+                                setPortalAssessment(assessment);
+                              }}
+                            >
+                              {assessment.patientUserId ? "Manage sharing" : "Share to portal"}
+                            </Button>
+                          )}
                           {assessment.id && (
                             <ConfirmDeleteDialog
                               patientName={assessment.patientName || "Unknown Patient"}
@@ -1043,6 +1064,35 @@ export default function History() {
           )}
         </SheetContent>
       </Sheet>
+
+      <Dialog open={!!portalAssessment} onOpenChange={(open) => {
+        if (!open && !portalSaving) setPortalAssessment(null);
+      }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{portalAssessment?.patientUserId ? "Revoke portal access" : "Share to the patient portal"}</DialogTitle>
+            <DialogDescription>
+              {portalAssessment?.patientUserId
+                ? `This removes portal access to the selected assessment for ${portalAssessment.patientName}.`
+                : `Confirm ${portalAssessment?.patientName}'s identity and verified portal email before sharing this assessment.`}
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={savePortalAccess} className="space-y-4">
+            {!portalAssessment?.patientUserId && (
+              <div className="space-y-2">
+                <Label htmlFor="portal-email">Verified patient portal email</Label>
+                <Input id="portal-email" type="email" value={portalEmail} required
+                  autoComplete="off" maxLength={255} disabled={portalSaving}
+                  onChange={(event) => setPortalEmail(event.target.value)} />
+              </div>
+            )}
+            {portalError && <p role="alert" className="text-sm text-destructive">{portalError}</p>}
+            <Button type="submit" disabled={portalSaving}>
+              {portalSaving ? "Saving…" : portalAssessment?.patientUserId ? "Revoke access" : "Share assessment"}
+            </Button>
+          </form>
+        </DialogContent>
+      </Dialog>
 
       <Sheet open={!!selectedPatientName} onOpenChange={(open) => !open && setSelectedPatientKey(null)}>
         <SheetContent className="w-full sm:max-w-2xl overflow-y-auto sm:border-l sm:border-slate-200">

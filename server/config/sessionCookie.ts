@@ -18,6 +18,14 @@ export function shouldUseSecureSessionCookie(config: {
   return !(config.secureOverride === "false" && isLoopbackHttpOrigin);
 }
 
+export function secureSessionCookie(): boolean {
+  return shouldUseSecureSessionCookie({
+    nodeEnv: process.env.NODE_ENV,
+    secureOverride: process.env.SESSION_COOKIE_SECURE,
+    appUrl: process.env.APP_URL,
+  });
+}
+
 /** Resolve trusted reverse-proxy hop count, defaulting to 1 on Render/Vercel. */
 export function resolveTrustProxyHops(env: Record<string, string | undefined>): number {
   const raw = env.TRUST_PROXY_HOPS;

@@ -2,11 +2,14 @@
 name = "repl-nix-workspace"
 version = "0.1.0"
 description = "Add your description here"
-requires-python = ">=3.11"
+requires-python = ">=3.12"
 dependencies = [
-    "numpy>=2.0.0",
-    "pandas>=2.2.0",
-    "scikit-learn>=1.5.0",
+    "joblib==1.6.0",
+    "numpy==2.5.4",
+    "pandas==3.0.6",
+    "scikit-learn==1.9.1",
+    "scipy==1.18.1",
+    "threadpoolctl==3.8.0",
 ]
 
 [project.optional-dependencies]

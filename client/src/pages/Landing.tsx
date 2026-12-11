@@ -383,17 +383,15 @@ export default function Landing() {
                     </dd>
                   </div>
                   <div className="flex flex-col gap-1 sm:flex-row sm:justify-between">
-                    <dt className="text-slate-400">Risk Tiers</dt>
+                    <dt className="text-slate-400">ML Score Tiers</dt>
                     <dd className="font-semibold text-white">
-                      Low (&lt;30) · Moderate (30–59) · High (≥60)
+                      Low (&lt;20) · Moderate (20 to &lt;50) · High (≥50)
                     </dd>
                   </div>
                 </dl>
 
                 <p className="mt-5 rounded-xl border border-slate-800 bg-slate-950/70 p-3 text-xs leading-5 text-slate-300">
-                  Trained on the bundled sample dataset (diabetes_dataset.csv)
-                  for research demos; no prospective clinical validation or
-                  regulatory clearance is claimed.
+                  The model was trained on 1,000 synthetic records. Its score is intended for research and educational demos.
                 </p>
               </div>
               </Reveal>

@@ -1,11 +1,12 @@
 import { Router } from "express";
 import { requireJwtAuth } from "../middleware/jwtVerification";
+import { rlsContextMiddleware } from "../middleware/rlsContext";
 import { storage } from "../storage";
 
 const router = Router();
 
 // ALL routes in this router require a valid JWT
-router.use(requireJwtAuth);
+router.use(requireJwtAuth, rlsContextMiddleware);
 
 router.get("/", async (req, res, next) => {
   try {

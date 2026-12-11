@@ -7,21 +7,22 @@ import type { InsertPatientUser } from "@shared/schema";
 import { logger } from "../logger";
 import { issueToken } from "../services/auth/tokenValidator";
 import { sendVerificationEmail } from "../email";
+import { secureSessionCookie } from "../config/sessionCookie";
 
 const registerSchema = z.object({
   patientName: z.string().trim().min(1, "Patient name is required"),
-  email: z.string().email("Valid email is required"),
-  password: z.string().min(6, "Password must be at least 6 characters"),
+  email: z.string().trim().email("Valid email is required"),
+  password: z.string().min(8, "Password must be at least 8 characters"),
   phone: z.string().optional(),
 });
 
 const loginSchema = z.object({
-  email: z.string().email("Valid email is required"),
+  email: z.string().trim().email("Valid email is required"),
   password: z.string().min(1, "Password is required"),
 });
 
 const verifyOtpSchema = z.object({
-  email: z.string().email("Valid email is required"),
+  email: z.string().trim().email("Valid email is required"),
   otp: z.string().length(6, "OTP must be exactly 6 digits"),
 });
 
@@ -39,7 +40,7 @@ function verifyPassword(password: string, hash: string): boolean {
 function setPatientSessionCookie(res: Response, token: string) {
   res.cookie(PATIENT_SESSION_COOKIE, token, {
     httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
+    secure: secureSessionCookie(),
     sameSite: "strict",
     maxAge: PATIENT_SESSION_MAX_AGE_MS,
     path: "/",
@@ -53,10 +54,6 @@ export const registerPatient = async (req: Request, res: Response) => {
     if (existing) {
       return res.status(409).json({ message: "An account with this email already exists." });
     }
-    const existingByName = await storage.getPatientUserByPatientName(body.patientName);
-    if (existingByName) {
-      return res.status(409).json({ message: "This patient name is already registered." });
-    }
     const passwordHash = hashPassword(body.password);
     const patientInput = {
       patientName: body.patientName,
@@ -66,12 +63,12 @@ export const registerPatient = async (req: Request, res: Response) => {
       isActive: true,
       emailVerified: false,
     } as InsertPatientUser;
-    const user = await storage.createPatientUser(patientInput);
-
-    // Generate and store OTP
-    const otp = randomInt(100000, 999999).toString();
+    const otp = randomInt(100000, 1000000).toString();
     const expiresAt = new Date(Date.now() + 10 * 60 * 1000); // 10 minutes
-    await storage.createPatientOtp(user.id, otp, expiresAt);
+    const user = await storage.registerPatientWithOtp(patientInput, otp, expiresAt);
+    if (!user) {
+      return res.status(409).json({ message: "An account with this email already exists." });
+    }
 
     // Send verification email
     const emailSent = await sendVerificationEmail(body.email, otp);
@@ -106,7 +103,7 @@ export const loginPatient = async (req: Request, res: Response) => {
     }
     if (!user.emailVerified) {
       // Resend OTP and direct user to verify
-      const otp = randomInt(100000, 999999).toString();
+      const otp = randomInt(100000, 1000000).toString();
       const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
       await storage.replacePatientOtp(user.id, otp, expiresAt);
       const emailSent = await sendVerificationEmail(body.email, otp);
@@ -185,9 +182,12 @@ export const getAssessments = async (req: Request, res: Response) => {
   try {
     const user = await storage.getPatientUserById(req.jwtUser!.sub);
     if (!user) return res.status(404).json({ message: "User not found." });
-    const limit = Math.min(parseInt(req.query.limit as string) || 20, 100);
+    if (!user.isActive || !user.emailVerified) {
+      return res.status(403).json({ message: "An active, verified account is required." });
+    }
+    const limit = Math.max(1, Math.min(parseInt(req.query.limit as string) || 20, 100));
     const offset = Math.max(parseInt(req.query.offset as string) || 0, 0);
-    const result = await storage.getAssessmentsByPatientName(user.patientName, limit, offset);
+    const result = await storage.getPortalAssessments(user.id, limit, offset);
     return res.json(result);
   } catch (err) {
     logger.error({ err }, "Patient assessments fetch error");
@@ -199,7 +199,10 @@ export const getTrends = async (req: Request, res: Response) => {
   try {
     const user = await storage.getPatientUserById(req.jwtUser!.sub);
     if (!user) return res.status(404).json({ message: "User not found." });
-    const trends = await storage.getPatientTrends(user.patientName);
+    if (!user.isActive || !user.emailVerified) {
+      return res.status(403).json({ message: "An active, verified account is required." });
+    }
+    const trends = await storage.getPortalTrends(user.id);
     return res.json(trends);
   } catch (err) {
     logger.error({ err }, "Patient trends fetch error");

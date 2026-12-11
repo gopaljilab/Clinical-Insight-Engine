@@ -28,6 +28,7 @@ export default defineConfig({
     "email_verification_tokens",
     "model_versions",
     "patient_users",
+    "patient_email_verification_tokens",
     "patient_access_audit_logs",
     "dead_letter_jobs"
   ],

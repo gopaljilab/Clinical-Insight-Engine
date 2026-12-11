@@ -1,6 +1,6 @@
 import { build as esbuild } from "esbuild";
 import { build as viteBuild } from "vite";
-import { rm, readFile } from "fs/promises";
+import { copyFile, rm, readFile } from "fs/promises";
 
 // server deps to bundle to reduce openat(2) syscalls
 // which helps cold start times
@@ -54,11 +54,14 @@ async function buildAll() {
     outfile: "dist/index.cjs",
     define: {
       "process.env.NODE_ENV": '"production"',
+      "import.meta.url": "__serverModuleUrl",
     },
+    banner: { js: 'const __serverModuleUrl = require("node:url").pathToFileURL(__filename).href;' },
     minify: true,
     external: externals,
     logLevel: "info",
   });
+  await copyFile("node_modules/connect-pg-simple/table.sql", "dist/table.sql");
 }
 
 buildAll().catch((err) => {

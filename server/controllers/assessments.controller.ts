@@ -22,7 +22,52 @@ import path from "path";
 import os from "os";
 import { resolveAnalyzePyPath } from "../utils/paths";
 
-const analyzePyPath = resolveAnalyzePyPath(import.meta?.url);
+const analyzePyPath = resolveAnalyzePyPath(import.meta.url);
+
+const portalAccessInput = z.object({
+  email: z.string().trim().email().max(255).nullable(),
+});
+
+export const updatePortalAccess = async (req: Request, res: Response) => {
+  const id = z.coerce.number().int().positive().max(2147483647).safeParse(req.params.id);
+  const input = portalAccessInput.safeParse(req.body);
+  if (!id.success || !input.success) {
+    return res.status(400).json({ message: "Provide a valid assessment and patient portal email." });
+  }
+
+  const actor = req.session?.user && await storage.getUserById(req.session.user.id);
+  if (!actor?.isActive || !actor.emailVerified || actor.role?.toUpperCase() === "PATIENT") {
+    return res.status(403).json({ message: "An active, verified clinician account is required." });
+  }
+  const assessment = await storage.getAssessmentById(id.data);
+  if (!assessment || !canAccessPatientRecord(actor, assessment)) {
+    return res.status(404).json({ message: "Assessment not found." });
+  }
+
+  let patientUserId: string | null = null;
+  if (input.data.email !== null) {
+    const patient = await storage.getPatientUserByEmail(input.data.email);
+    if (!patient?.isActive || !patient.emailVerified) {
+      return res.status(422).json({ message: "Ask the patient to verify this email in the patient portal first." });
+    }
+    patientUserId = patient.id;
+  }
+
+  if (!await storage.setPortalAssessmentAccess(id.data, patientUserId)) {
+    return res.status(409).json({ message: "This assessment changed. Refresh and revoke any existing access before sharing again." });
+  }
+
+  await storage.recordPatientAccess({
+    userId: actor.id,
+    resourceType: "Assessment",
+    resourceId: String(id.data),
+    action: patientUserId ? "SHARE_PATIENT_PORTAL" : "REVOKE_PATIENT_PORTAL",
+    ipAddress: req.ip,
+    userAgent: req.headers["user-agent"],
+    granted: true,
+  });
+  return res.json({ shared: patientUserId !== null });
+};
 
 function getPythonExecutable() {
   const candidates =
@@ -421,7 +466,8 @@ export const getJobStatus = async (req: Request, res: Response) => {
     }
 
     const job = await queue.getJob(req.params.id as string);
-    if (!job) {
+    const userId = req.session?.user?.id;
+    if (!userId || !job || job.data?.userId !== userId) {
       return res.json({ status: "failed", error: "Job not found" });
     }
     const state = await job.getState();
@@ -455,7 +501,6 @@ export const getAssessments = async (req: Request, res: Response) => {
       createdBy: userEmail,
     });
 
-    res.setHeader("Cache-Control", "private, max-age=30, must-revalidate");
     res.json(result);
   } catch (err) {
     logger.error({ err }, "Fetch assessments error:");

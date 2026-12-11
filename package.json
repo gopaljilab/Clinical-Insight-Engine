@@ -18,6 +18,7 @@
     "test:all": "npm run test && npm run test:python",
     "test:e2e": "playwright test",
     "db:push": "drizzle-kit push",
+    "db:migrate": "node --env-file-if-exists=.env --import tsx script/migrate.ts",
     "lint": "eslint .",
     "docs:generate": "typedoc --options typedoc.json"
   },
