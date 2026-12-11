@@ -164,10 +164,34 @@ export async function verifyDatabaseConnection() {
   if (process.env.NODE_ENV === "production") {
     const { rows: [security] } = await getPool().query<{
       rls_active: boolean | null;
-    }>("select row_security_active(to_regclass('public.assessments')) as rls_active");
-    if (!security?.rls_active) {
+      rls_forced: boolean | null;
+      portal_policy_installed: boolean;
+      role_bypasses_rls: boolean;
+    }>(`
+      select row_security_active(assessment.oid) as rls_active,
+        assessment.relforcerowsecurity as rls_forced,
+        exists (
+          select 1 from pg_policy
+          where polrelid = assessment.oid and polname = 'assessments_write_policy'
+        ) as portal_policy_installed,
+        db_role.rolsuper or db_role.rolbypassrls as role_bypasses_rls
+      from pg_roles as db_role
+      left join pg_class as assessment on assessment.oid = to_regclass('public.assessments')
+      where db_role.rolname = current_user
+    `);
+    const problems: string[] = [];
+    if (!security?.rls_forced || !security.portal_policy_installed) {
+      problems.push("Apply 0007_patient_portal_access.sql with the database migration role.");
+    }
+    if (security?.role_bypasses_rls) {
+      problems.push("Set DATABASE_URL to a separate application role without SUPERUSER or BYPASSRLS.");
+    }
+    if (!security?.rls_active && !problems.length) {
+      problems.push("Confirm that PostgreSQL enforces row-level security for the role in DATABASE_URL.");
+    }
+    if (problems.length) {
       throw new DatabaseStartupError(
-        "Assessment row-level security is inactive. Apply database migrations and use an application role without SUPERUSER or BYPASSRLS.",
+        `Assessment row-level security check failed. ${problems.join(" ")}`,
       );
     }
   }

@@ -23,6 +23,13 @@ export function AppLayout({ children }: AppLayoutProps) {
   const [checking, setChecking] = useState(true);
   const [networkError, setNetworkError] = useState(false);
   const [isMobileNavOpen, setIsMobileNavOpen] = useState(false);
+  const menuTriggerRef = useRef<HTMLButtonElement>(null);
+  const drawerCloseRef = useRef<HTMLButtonElement>(null);
+
+  const closeMobileNav = useCallback(() => {
+    setIsMobileNavOpen(false);
+    menuTriggerRef.current?.focus();
+  }, []);
 
   useEffect(() => {
     ApiClient.get("/api/auth/me")
@@ -134,14 +141,15 @@ export function AppLayout({ children }: AppLayoutProps) {
 
   useEffect(() => {
     if (!isMobileNavOpen) return;
+    drawerCloseRef.current?.focus();
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
-        setIsMobileNavOpen(false);
+        closeMobileNav();
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [isMobileNavOpen]);
+  }, [closeMobileNav, isMobileNavOpen]);
 
   if (checking) {
     return (
@@ -169,12 +177,13 @@ export function AppLayout({ children }: AppLayoutProps) {
   }
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] dark:bg-slate-950 text-[#0F172A] dark:text-slate-100 flex flex-col md:flex-row transition-colors duration-200">
+    <div className="min-h-dvh bg-[#F8FAFC] dark:bg-slate-950 text-[#0F172A] dark:text-slate-100 flex flex-col lg:flex-row transition-colors duration-200">
       {/* Mobile Header Bar */}
-      <header className="print:hidden sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 px-4 py-3 backdrop-blur-md md:hidden">
+      <header className="print:hidden sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 px-4 py-3 backdrop-blur-md lg:hidden">
         <div className="flex items-center gap-2.5 min-w-0">
           <button
             type="button"
+            ref={menuTriggerRef}
             className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
             aria-label={isMobileNavOpen ? t("nav.closeMenu") : t("nav.openMenu")}
             aria-expanded={isMobileNavOpen}
@@ -205,8 +214,8 @@ export function AppLayout({ children }: AppLayoutProps) {
       {isMobileNavOpen && (
         <div
           aria-hidden="true"
-          className="fixed inset-0 z-40 bg-slate-950/40 backdrop-blur-[1px] md:hidden"
-          onClick={() => setIsMobileNavOpen(false)}
+          className="fixed inset-0 z-40 bg-slate-950/40 backdrop-blur-[1px] lg:hidden"
+          onClick={closeMobileNav}
         />
       )}
 
@@ -214,91 +223,89 @@ export function AppLayout({ children }: AppLayoutProps) {
       <aside
         aria-label="Sidebar navigation"
         className={cn(
-          "print:hidden fixed inset-y-0 left-0 z-50 w-72 md:w-64 lg:w-68 bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 flex shrink-0 md:sticky md:top-0 md:h-screen md:translate-x-0 transition-transform duration-200 ease-out",
-          isMobileNavOpen ? "translate-x-0 shadow-2xl" : "-translate-x-full"
+          "print:hidden fixed inset-y-0 left-0 z-50 w-72 max-w-[calc(100vw-2rem)] shrink-0 border-r border-slate-200 bg-white transition-transform duration-200 ease-out motion-reduce:transition-none dark:border-slate-800 dark:bg-slate-900 lg:visible lg:static lg:w-60 lg:translate-x-0 lg:shadow-none",
+          isMobileNavOpen ? "translate-x-0 shadow-2xl" : "invisible -translate-x-full"
         )}
       >
-        <div className="flex h-full w-full flex-col justify-between overflow-y-auto">
-          <div>
-            <div className="px-4 py-4 border-b border-slate-200/80 dark:border-slate-800 space-y-3">
-              <div className="flex items-center justify-between gap-2.5">
-                <Link
-                  href="/dashboard"
-                  onClick={() => setIsMobileNavOpen(false)}
-                  className="flex items-center gap-2.5 min-w-0 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
-                  aria-label={t("auth.dashboardAria")}
-                  title={t("auth.dashboardAria")}
-                >
-                  <div className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#2563EB] text-white shadow-sm">
-                    <HeartPulse className="w-4.5 h-4.5" aria-hidden="true" />
-                    <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full border-2 border-white dark:border-slate-900 bg-emerald-400" />
-                  </div>
-                  <div className="min-w-0">
-                    <h1 className="text-sm font-bold leading-tight text-[#0F172A] dark:text-slate-100 truncate">{t("app.title")}</h1>
-                    <p className="text-[11px] text-[#64748B] dark:text-slate-400 font-medium truncate">{t("app.subtitle")}</p>
-                  </div>
-                </Link>
-                <button
-                  type="button"
-                  onClick={() => setIsMobileNavOpen(false)}
-                  aria-label={t("nav.closeMenu")}
-                  className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 md:hidden"
-                >
-                  <X className="h-4 w-4" aria-hidden="true" />
-                </button>
-              </div>
-              <div className="hidden md:flex items-center justify-between gap-2 pt-0.5">
-                <span className="text-[11px] font-medium text-slate-400 dark:text-slate-500 uppercase tracking-wider">
-                  Display
-                </span>
-                <div className="flex items-center gap-1.5">
-                  <LanguageSwitcher variant="minimal" />
-                  <ThemeToggle />
+        <div className="flex h-full w-full flex-col lg:sticky lg:top-0 lg:h-dvh">
+          <div className="shrink-0 space-y-3 border-b border-slate-200/80 px-4 py-4 dark:border-slate-800">
+            <div className="flex items-center justify-between gap-2.5">
+              <Link
+                href="/dashboard"
+                onClick={() => setIsMobileNavOpen(false)}
+                className="flex items-center gap-2.5 min-w-0 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                aria-label={t("auth.dashboardAria")}
+                title={t("auth.dashboardAria")}
+              >
+                <div className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#2563EB] text-white shadow-sm">
+                  <HeartPulse className="w-4.5 h-4.5" aria-hidden="true" />
+                  <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full border-2 border-white dark:border-slate-900 bg-emerald-400" />
                 </div>
+                <div className="min-w-0">
+                  <p className="text-sm font-bold leading-tight text-[#0F172A] dark:text-slate-100 truncate">{t("app.title")}</p>
+                  <p className="text-[11px] text-[#64748B] dark:text-slate-400 font-medium truncate">{t("app.subtitle")}</p>
+                </div>
+              </Link>
+              <button
+                type="button"
+                ref={drawerCloseRef}
+                onClick={closeMobileNav}
+                aria-label={t("nav.closeMenu")}
+                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 lg:hidden"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
+            <div className="hidden lg:flex items-center justify-between gap-2 pt-0.5">
+              <span className="text-[11px] font-medium text-slate-400 dark:text-slate-500 uppercase tracking-wider">
+                Display
+              </span>
+              <div className="flex items-center gap-1.5">
+                <LanguageSwitcher variant="minimal" />
+                <ThemeToggle />
               </div>
             </div>
-
-            <nav id="primary-navigation" aria-label="Main navigation" className="p-3 space-y-5">
-              {navGroups.map((group) => (
-                <div key={group.label}>
-                  <p className="px-3 mb-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-400 dark:text-slate-500">
-                    {group.label}
-                  </p>
-                  <div className="space-y-1">
-                    {group.items.map((item) => {
-                      const isActive = location === item.href;
-                      const Icon = item.icon;
-                      return (
-                        <Link
-                          key={item.href}
-                          href={item.href}
-                          aria-current={isActive ? "page" : undefined}
-                          onClick={() => setIsMobileNavOpen(false)}
-                          className={cn(
-                            "group relative flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm transition-colors min-h-[40px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500",
-                            isActive
-                              ? "bg-blue-50/90 dark:bg-blue-950/60 text-[#1D4ED8] dark:text-blue-300 font-semibold border border-blue-200/70 dark:border-blue-800/60"
-                              : "font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-100/80 dark:hover:bg-slate-800/70 hover:text-[#0F172A] dark:hover:text-slate-100 border border-transparent"
-                          )}
-                        >
-                          {isActive && (
-                            <span
-                              aria-hidden="true"
-                              className="absolute left-0 top-1.5 bottom-1.5 w-0.5 rounded-r bg-[#2563EB] dark:bg-blue-400"
-                            />
-                          )}
-                          <Icon className={cn("w-4 h-4 shrink-0", isActive ? "text-[#2563EB] dark:text-blue-400" : "text-slate-400 dark:text-slate-500 group-hover:text-slate-600 dark:group-hover:text-slate-300")} aria-hidden="true" />
-                          <span className="truncate">{item.label}</span>
-                        </Link>
-                      );
-                    })}
-                  </div>
-                </div>
-              ))}
-            </nav>
           </div>
 
-          <div className="p-3 border-t border-slate-200/80 dark:border-slate-800 space-y-2.5 bg-slate-50/60 dark:bg-slate-900/80">
+          <nav id="primary-navigation" aria-label="Main navigation" className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-3">
+            {navGroups.map((group) => (
+              <div key={group.label}>
+                <p className="px-3 mb-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-400 dark:text-slate-500">
+                  {group.label}
+                </p>
+                <div className="space-y-1">
+                  {group.items.map((item) => {
+                    const isActive = location === item.href;
+                    const Icon = item.icon;
+                    return (
+                      <Link
+                        key={item.href}
+                        href={item.href}
+                        aria-current={isActive ? "page" : undefined}
+                        onClick={() => setIsMobileNavOpen(false)}
+                        className={cn(
+                          "group relative flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm transition-colors min-h-[40px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500",
+                          isActive
+                            ? "bg-blue-50/90 dark:bg-blue-950/60 text-[#1D4ED8] dark:text-blue-300 font-semibold border border-blue-200/70 dark:border-blue-800/60"
+                            : "font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-100/80 dark:hover:bg-slate-800/70 hover:text-[#0F172A] dark:hover:text-slate-100 border border-transparent"
+                        )}
+                      >
+                        {isActive && (
+                          <span
+                            aria-hidden="true"
+                            className="absolute left-0 top-1.5 bottom-1.5 w-0.5 rounded-r bg-[#2563EB] dark:bg-blue-400"
+                          />
+                        )}
+                        <Icon className={cn("w-4 h-4 shrink-0", isActive ? "text-[#2563EB] dark:text-blue-400" : "text-slate-400 dark:text-slate-500 group-hover:text-slate-600 dark:group-hover:text-slate-300")} aria-hidden="true" />
+                        <span className="truncate">{item.label}</span>
+                      </Link>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
+          </nav>
+          <div className="shrink-0 space-y-2.5 border-t border-slate-200/80 bg-slate-50/60 p-3 dark:border-slate-800 dark:bg-slate-900/80">
             <div className="flex items-center gap-3 rounded-xl border border-slate-200/70 dark:border-slate-800 bg-white dark:bg-slate-950/50 p-2.5">
               <div className="w-9 h-9 rounded-full bg-blue-50 dark:bg-blue-950/80 flex items-center justify-center text-[#2563EB] dark:text-blue-400 shrink-0 border border-blue-200/60 dark:border-blue-800">
                 <User className="w-4 h-4" aria-hidden="true" />
@@ -332,7 +339,7 @@ export function AppLayout({ children }: AppLayoutProps) {
 
       {/* Main Content */}
       <main className="flex-1 min-w-0 transition-colors duration-200">
-        <div className="mx-auto w-full max-w-screen-2xl px-4 py-5 sm:px-6 md:px-8 lg:py-8">
+        <div className="mx-auto w-full max-w-screen-2xl px-4 py-5 sm:px-6 lg:py-6">
           {children}
         </div>
       </main>
