@@ -1,293 +1,237 @@
-import React from "react";
-import { motion, useReducedMotion } from "framer-motion";
-import { ArrowDown, ArrowRight, BarChart3 } from "lucide-react";
-import { formatRiskScore } from "@/components/landing/ScrollEffects";
+import { useId, useState } from "react";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import {
+  Activity, ArrowDown, ArrowRight, Braces, ChartNoAxesCombined, ClipboardPlus,
+  Droplet, FlaskConical, Github, Info, Stethoscope, UserRound,
+} from "lucide-react";
+import { CountUp, formatRiskScore } from "./ScrollEffects";
+import { repositoryUrl, sampleMarkers, sampleScore } from "./content";
+import clinicalWave from "./assets/clinical-wave.webp";
 
-const SAMPLE_SCORE = 42;
-
-const SAMPLE_DRIVERS = [
-  { label: "HbA1c (6.1%)", weight: 0.72, tag: "Elevated" },
-  { label: "BMI (29.4 kg/m²)", weight: 0.56, tag: "Above baseline" },
-  { label: "Blood glucose (128 mg/dL)", weight: 0.48, tag: "Borderline" },
-  { label: "Hypertension (Yes)", weight: 0.34, tag: "Flagged" },
+const markerIcons = [Droplet, ClipboardPlus, FlaskConical];
+const factors = [
+  { label: "HbA1c", impact: 0.28 },
+  { label: "BMI", impact: 0.20 },
+  { label: "Blood glucose", impact: 0.12 },
+  { label: "Age", impact: 0.08 },
 ];
 
-export function DashboardPreview({
-  score = SAMPLE_SCORE,
-}: {
-  score?: number | null;
-}) {
-  const formattedScore = formatRiskScore(score);
-  const hasValidScore = formattedScore !== "N/A";
-  const barWidthPercent = hasValidScore
-    ? Math.max(0, Math.min(100, Math.round(score as number)))
-    : 0;
+const trend = [
+  { label: "Jan", value: 53 },
+  { label: "Feb", value: 49 },
+  { label: "Mar", value: 47 },
+  { label: "Apr", value: 44 },
+  { label: "May", value: sampleScore },
+];
+
+const trendPoints = trend.map(({ value }, index) => [12 + index * 52, 62 - (value - 35) * 2.5]);
+const trendPath = trendPoints.map(([x, y], index) => `${index ? "L" : "M"} ${x} ${y}`).join(" ");
+const ease = [0.22, 1, 0.36, 1] as const;
+
+function SampleTrend({ selected, onSelect }: { selected: number; onSelect: (index: number) => void }) {
+  const gradient = useId();
+  const reduce = useReducedMotion();
+  const month = trend[selected];
 
   return (
-    <div className="relative mx-auto max-w-xl">
-      <div className="rounded-[2rem] bg-white/85 dark:bg-slate-900/85 p-3 shadow-xl shadow-blue-950/10 ring-1 ring-slate-200/80 dark:ring-slate-800 backdrop-blur-md">
-        <div className="overflow-hidden rounded-[1.5rem] bg-slate-950 text-white">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 px-5 py-4">
-            <div>
-              <p className="text-sm font-semibold text-white">
-                Patient Risk Console
-              </p>
-              <p className="text-xs text-slate-400">
-                Illustrative example, not real data
-              </p>
-            </div>
-            <div className="rounded-full bg-blue-500/15 px-3 py-1 text-xs font-bold text-blue-300">
-              Sample Output
-            </div>
-          </div>
+    <section className="console-panel console-trend" aria-label="Illustrative risk trend">
+      <div className="console-panel-heading">
+        <h3><ChartNoAxesCombined aria-hidden="true" /> Risk trend</h3>
+        <output aria-live="polite">{month.label} <span>{month.value}/100</span></output>
+      </div>
+      <svg viewBox="0 0 232 64" className="console-trend-chart" aria-hidden="true">
+        <defs>
+          <linearGradient id={gradient} x2="0" y2="1">
+            <stop stopColor="currentColor" stopOpacity=".24" />
+            <stop offset="1" stopColor="currentColor" stopOpacity=".015" />
+          </linearGradient>
+        </defs>
+        <path d="M 12 14 H 220 M 12 35 H 220 M 12 56 H 220" className="console-chart-grid" />
+        <path d={`${trendPath} L 220 64 H 12 Z`} fill={`url(#${gradient})`} />
+        <motion.path
+          d={trendPath}
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2.25"
+          strokeLinecap="round"
+          initial={reduce ? false : { pathLength: 0 }}
+          animate={{ pathLength: 1 }}
+          transition={{ duration: reduce ? 0 : 0.85, ease }}
+        />
+        {trendPoints.map(([x, y], index) => (
+          <circle key={x} cx={x} cy={y} r={selected === index ? 4.6 : 2.8}
+            className={selected === index ? "console-chart-point is-selected" : "console-chart-point"} />
+        ))}
+      </svg>
+      <div className="console-trend-months" role="group" aria-label="Choose an illustrative month">
+        {trend.map(({ label }, index) => (
+          <button key={label} type="button" aria-pressed={selected === index}
+            onClick={() => onSelect(index)}>{label}</button>
+        ))}
+      </div>
+    </section>
+  );
+}
 
-          <div className="grid gap-4 p-5 md:grid-cols-[0.95fr_1.05fr]">
-            <div className="rounded-2xl bg-white dark:bg-slate-900 p-4 text-slate-900 dark:text-slate-100">
-              <div className="mb-4 flex items-center justify-between">
-                <span className="text-sm font-bold text-slate-700 dark:text-slate-300">
-                  Risk Score
-                </span>
-                <span className="rounded-full bg-amber-100 dark:bg-amber-900/50 px-2.5 py-1 text-xs font-bold text-amber-800 dark:text-amber-300">
-                  {hasValidScore ? "Moderate" : "Unavailable"}
-                </span>
-              </div>
-
-              <div className="flex items-end gap-2">
-                <span className="text-5xl font-black tracking-tight tabular-nums text-[#1E293B] dark:text-slate-100">
-                  {formattedScore}
-                </span>
-                {hasValidScore && (
-                  <span className="pb-2 text-sm font-bold text-slate-500 dark:text-slate-400">
-                    /100
-                  </span>
-                )}
-              </div>
-
-              <div className="mt-5 h-2 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
-                <div
-                  style={{ width: `${barWidthPercent}%` }}
-                  className="h-full rounded-full bg-[#2563EB]"
-                />
-              </div>
-
-              <div className="mt-5 space-y-2.5">
-                {[
-                  ["HbA1c level", "6.1 %"],
-                  ["BMI", "29.4 kg/m²"],
-                  ["Blood glucose", "128 mg/dL"],
-                ].map(([factor, val]) => (
-                  <div
-                    key={factor}
-                    className="flex items-center justify-between text-sm"
-                  >
-                    <span className="font-medium text-slate-600 dark:text-slate-400">
-                      {factor}
-                    </span>
-                    <span className="font-bold tabular-nums text-[#2563EB] dark:text-blue-400">
-                      {val}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            <div className="rounded-2xl border border-white/10 bg-white/5 p-4 flex flex-col justify-between">
-              <div>
-                <div className="mb-4 flex items-center justify-between">
-                  <div>
-                    <p className="text-sm font-bold text-white">
-                      Illustrative Feature Profile
-                    </p>
-                    <p className="text-xs text-slate-400">
-                      Logistic regression drivers (example)
-                    </p>
-                  </div>
-                  <BarChart3
-                    className="h-5 w-5 text-blue-300"
-                    aria-hidden="true"
-                  />
-                </div>
-
-                <div className="space-y-3">
-                  {SAMPLE_DRIVERS.map((driver) => (
-                    <div key={driver.label}>
-                      <div className="mb-1 flex items-center justify-between text-xs">
-                        <span className="font-medium text-slate-200">
-                          {driver.label}
-                        </span>
-                        <span className="text-slate-400">{driver.tag}</span>
-                      </div>
-                      <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/10">
-                        <div
-                          style={{ width: `${Math.round(driver.weight * 100)}%` }}
-                          className="h-full rounded-full bg-blue-500"
-                        />
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              <div className="mt-5 rounded-xl border border-white/10 bg-white/5 p-3 text-xs leading-5 text-slate-300">
-                Dual-View outputs summarize score drivers for clinicians and
-                Low/Moderate/High tiers for patients.
-              </div>
-            </div>
-          </div>
-        </div>
+function RiskGauge() {
+  const reduce = useReducedMotion();
+  return (
+    <div className="console-gauge" role="img" aria-label={`Illustrative risk score ${formatRiskScore(sampleScore)} out of 100`}>
+      <svg viewBox="0 0 100 100" aria-hidden="true">
+        <circle cx="50" cy="50" r="43" className="console-gauge-track" />
+        <motion.circle className="console-gauge-progress" cx="50" cy="50" r="43"
+          transform="rotate(-90 50 50)" initial={reduce ? false : { pathLength: 0 }}
+          animate={{ pathLength: sampleScore / 100 }} transition={{ duration: reduce ? 0 : 1.05, ease }} />
+      </svg>
+      <div className="console-gauge-value" aria-hidden="true">
+        <strong><CountUp to={sampleScore} /></strong><small>/100</small>
       </div>
     </div>
   );
 }
 
-interface HeroSectionProps {
-  onLogin?: () => void;
-  dashboardPreview?: React.ReactNode;
+function FeatureContributions() {
+  const reduce = useReducedMotion();
+  return (
+    <section className="console-panel console-drivers">
+      <div className="console-panel-heading">
+        <h3><Braces aria-hidden="true" /> Feature contributions</h3>
+        <span>Sample log-odds</span>
+      </div>
+      <ul>
+        {factors.map(({ label, impact }, index) => (
+          <li key={label}>
+            <span>{label}</span>
+            <span className="console-driver-track" aria-hidden="true">
+              <motion.span initial={reduce ? false : { scaleX: 0 }}
+                animate={{ scaleX: impact / factors[0].impact }}
+                transition={{ duration: reduce ? 0 : 0.65, delay: reduce ? 0 : index * 0.07, ease }} />
+            </span>
+            <strong>+{impact.toFixed(2)}</strong>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
 }
 
-export default function HeroSection({
-  onLogin,
-  dashboardPreview,
-}: HeroSectionProps) {
-  const reduce = Boolean(useReducedMotion());
-
-  const fadeUp = (delay = 0) =>
-    reduce
-      ? {}
-      : {
-          initial: { opacity: 0, y: 16 },
-          animate: { opacity: 1, y: 0 },
-          transition: { duration: 0.5, delay, ease: [0.22, 1, 0.36, 1] as const },
-        };
-
-  const fadeRight = reduce
-    ? {}
-    : {
-        initial: { opacity: 0, x: 24, scale: 0.98 },
-        animate: { opacity: 1, x: 0, scale: 1 },
-        transition: { duration: 0.6, delay: 0.16, ease: [0.22, 1, 0.36, 1] as const },
-      };
+export function DashboardPreview() {
+  const [view, setView] = useState<"clinician" | "patient">("clinician");
+  const [selectedMonth, setSelectedMonth] = useState(trend.length - 1);
+  const reduce = useReducedMotion();
+  const panelId = useId();
 
   return (
-    <section className="relative overflow-x-clip px-5 py-14 sm:px-6 lg:px-8 lg:py-20">
-      <div className="relative mx-auto grid max-w-7xl items-center gap-12 lg:grid-cols-[1.04fr_0.96fr]">
-        <div>
-          <motion.div {...fadeUp(0)} className="mb-5">
-            <span className="inline-flex items-center rounded-full bg-white/90 dark:bg-slate-900/90 px-4 py-1.5 text-xs font-bold uppercase tracking-[0.14em] text-[#2563EB] shadow-xs ring-1 ring-blue-100 dark:ring-blue-950/60">
-              Open-Source Clinical Decision Support
-            </span>
-          </motion.div>
-
-          <motion.h1
-            {...fadeUp(0.06)}
-            className="max-w-4xl text-4xl font-bold leading-[1.12] tracking-tight text-[#0F172A] dark:text-slate-100 sm:text-5xl lg:text-[3.5rem]"
-          >
-            Interpretable Diabetes Risk Assessment
-          </motion.h1>
-
-          <motion.p
-            {...fadeUp(0.12)}
-            className="mt-5 max-w-2xl text-base leading-7 text-[#64748B] dark:text-slate-300 sm:text-lg sm:leading-8"
-          >
-            Explore how a scikit-learn logistic regression pipeline evaluates
-            routine demographic and metabolic markers with transparent factor
-            contributions and Dual-View summaries.
-          </motion.p>
-
-          <motion.p
-            {...fadeUp(0.18)}
-            className="mt-4 inline-block rounded-xl border border-amber-200 dark:border-amber-900/60 bg-amber-50 dark:bg-amber-950/40 px-3.5 py-2 text-xs sm:text-sm font-semibold text-amber-900 dark:text-amber-200"
-          >
-            Research prototype for education. Not a medical device.
-          </motion.p>
-
-          <motion.div {...fadeUp(0.24)} className="mt-7 flex flex-col gap-3.5 sm:flex-row">
-            <a
-              href="https://github.com/gopaljilab/Clinical-Insight-Engine/issues"
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#2563EB] px-6 py-3.5 text-sm sm:text-base font-bold text-white shadow-sm transition-colors hover:bg-[#1D4ED8] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-300"
-            >
-              Request a Demo
-              <ArrowRight className="h-4 w-4 sm:h-5 sm:w-5" aria-hidden="true" />
-            </a>
-            <a
-              href="#features"
-              className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white/95 dark:bg-slate-900/90 px-6 py-3.5 text-sm sm:text-base font-bold text-[#0F172A] dark:text-slate-200 shadow-xs transition-colors hover:border-[#2563EB] hover:text-[#2563EB] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-300"
-            >
-              See Features
-            </a>
-          </motion.div>
-
-          {onLogin && (
-            <motion.div {...fadeUp(0.28)}>
-              <button
-                type="button"
-                onClick={onLogin}
-                className="mt-5 inline-flex rounded-lg px-1 py-0.5 text-sm font-bold text-[#2563EB] dark:text-blue-400 transition-colors hover:text-[#1D4ED8] dark:hover:text-blue-300 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-300"
-              >
-                Already have access? Login to your workspace
-              </button>
-            </motion.div>
-          )}
-
-          <motion.div
-            {...fadeUp(0.32)}
-            className="mt-9 grid max-w-xl grid-cols-1 gap-3.5 sm:grid-cols-3"
-          >
-            {[
-              ["8 Core Inputs", "+ 2 optional lab fields"],
-              ["Dual Views", "Clinician & patient modes"],
-              ["6 Languages", "EN · ES · FR · HI · AR · ZH"],
-            ].map(([value, label]) => (
-              <div
-                key={value}
-                className="rounded-xl bg-white/90 dark:bg-slate-900/80 p-4 shadow-xs border border-slate-200/80 dark:border-slate-800"
-              >
-                <p className="text-lg font-bold text-[#0F172A] dark:text-slate-100">
-                  {value}
-                </p>
-                <p className="mt-1 text-[11px] font-semibold uppercase tracking-[0.1em] text-[#64748B] dark:text-slate-400">
-                  {label}
-                </p>
-              </div>
-            ))}
-          </motion.div>
+    <section id="preview" className="hero-console" aria-label="Patient Risk Console interactive preview" tabIndex={-1}>
+      <div className="console-header">
+        <div className="console-title">
+          <motion.span className="console-brand"
+            initial={false} animate={{ y: reduce ? 0 : [0, -3, 0] }}
+            transition={{ duration: reduce ? 0 : 0.7, delay: reduce ? 0 : 0.37 }}>
+            <Activity aria-hidden="true" />
+          </motion.span>
+          <div>
+            <h2>Patient Risk Console</h2>
+            <p>Illustrative example, not real data</p>
+          </div>
         </div>
+        <div className="console-toggle" role="group" aria-label="Choose preview audience">
+          <button type="button" aria-pressed={view === "clinician"} aria-controls={panelId}
+            onClick={() => setView("clinician")}><Stethoscope aria-hidden="true" /> Clinician View</button>
+          <button type="button" aria-pressed={view === "patient"} aria-controls={panelId}
+            onClick={() => setView("patient")}><UserRound aria-hidden="true" /> Patient View</button>
+        </div>
+      </div>
+      <div className="console-content">
+        <div className="console-metrics">
+          <div className="console-panel console-risk">
+            <RiskGauge />
+            <div>
+              <h3>Risk score</h3>
+              <span className="console-risk-badge"><span /> Moderate</span>
+            </div>
+          </div>
+          {sampleMarkers.map(({ label, value, unit }, index) => {
+            const Icon = markerIcons[index];
+            return (
+              <div className="console-panel console-metric" key={label}>
+                <span className="console-metric-label"><Icon aria-hidden="true" /> {label}</span>
+                <p><strong>{value}</strong><small>{unit}</small></p>
+              </div>
+            );
+          })}
+        </div>
+        <div id={panelId} className="console-view">
+          <AnimatePresence mode="wait" initial={false}>
+            <motion.div key={view}
+              initial={reduce ? false : { opacity: 0, y: 7 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={reduce ? { opacity: 1 } : { opacity: 0, y: -5 }}
+              transition={{ duration: reduce ? 0 : 0.18, ease }}
+              className={view === "clinician" ? "console-detail-grid" : "console-patient"}>
+              {view === "clinician" ? (
+                <><SampleTrend selected={selectedMonth} onSelect={setSelectedMonth} /><FeatureContributions /></>
+              ) : (
+                <div className="console-panel console-patient-panel">
+                  <span className="console-brand"><UserRound aria-hidden="true" /></span>
+                  <div>
+                    <h3>What does moderate mean?</h3>
+                    <p>This example falls in the middle of the research score range. The score and its contributing factors can help someone ask more informed questions.</p>
+                  </div>
+                  <ul aria-label="Main factors in this example">
+                    <li>Average blood sugar <span>HbA1c</span></li>
+                    <li>Body mass index <span>BMI</span></li>
+                    <li>Blood sugar at measurement <span>Blood glucose</span></li>
+                  </ul>
+                </div>
+              )}
+            </motion.div>
+          </AnimatePresence>
+        </div>
+        <p className="console-footer"><span /> Synthetic example <span className="console-footer-divider" /> Predefined sample values</p>
+      </div>
+    </section>
+  );
+}
 
-        <motion.div
-          {...fadeRight}
-          animate={
-            reduce
-              ? undefined
-              : {
-                  opacity: 1,
-                  x: 0,
-                  scale: 1,
-                }
-          }
-          whileHover={reduce ? undefined : { y: -4 }}
-          transition={{ duration: 0.3, ease: "easeOut" }}
-          className="relative"
-        >
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute -inset-4 -z-10 rounded-[2.5rem] bg-gradient-to-tr from-blue-500/10 via-sky-400/5 to-transparent blur-2xl dark:from-blue-500/15"
-          />
-          {dashboardPreview ?? <DashboardPreview />}
+export default function HeroSection() {
+  const reduce = useReducedMotion();
+  const fade = (delay = 0) => ({
+    initial: reduce ? false : { opacity: 0, y: 14 },
+    animate: { opacity: 1, y: 0 },
+    transition: { duration: reduce ? 0 : 0.55, delay: reduce ? 0 : delay, ease },
+  });
+
+  return (
+    <section className="landing-hero" aria-labelledby="landing-title">
+      <motion.div className="landing-hero-art" aria-hidden="true"
+        style={{ backgroundImage: `url("${clinicalWave}")` }}
+        initial={reduce ? false : { scale: 1.035 }} animate={{ scale: 1 }}
+        transition={{ duration: reduce ? 0 : 1.4, ease }} />
+      <div className="landing-shell hero-grid">
+        <div className="hero-copy">
+          <motion.p {...fade()} className="hero-label"><Braces aria-hidden="true" /> Open-source clinical decision support</motion.p>
+          <h1 id="landing-title">
+            <motion.span {...fade(0.06)}>See Beyond the Numbers.</motion.span>{" "}
+            <motion.span {...fade(0.14)}>Understand the Risk.</motion.span>
+          </h1>
+          <motion.p {...fade(0.22)} className="hero-description">
+            Explore interpretable diabetes risk assessment and see which health markers shape the score in clinician and patient views.
+          </motion.p>
+          <motion.div {...fade(0.29)} className="hero-actions">
+            <a href="#preview" className="landing-button landing-button-primary">Explore the Platform <ArrowRight aria-hidden="true" /></a>
+            <a href={repositoryUrl} target="_blank" rel="noreferrer" className="landing-button landing-button-secondary"><Github aria-hidden="true" /> Explore on GitHub</a>
+          </motion.div>
+          <motion.p {...fade(0.35)} className="hero-disclaimer">
+            <Info aria-hidden="true" /> Educational and research prototype. For demonstration use only.
+          </motion.p>
+        </div>
+        <motion.div {...fade(0.18)} className="hero-preview-wrap">
+          <DashboardPreview />
         </motion.div>
       </div>
-
-      <div className="flex justify-center pt-12">
-        <a
-          href="#workflow"
-          className="inline-flex flex-col items-center gap-1.5 rounded-xl px-3 py-1.5 text-slate-500 dark:text-slate-400 transition-colors hover:text-[#2563EB] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-300"
-        >
-          <span className="text-xs font-semibold uppercase tracking-[0.16em]">
-            Scroll to Workflow
-          </span>
-          <ArrowDown className="h-4 w-4" aria-hidden="true" />
-        </a>
+      <div className="landing-shell hero-scroll-row">
+        <a href="#workflow"><ArrowDown aria-hidden="true" /> How the score is made</a>
       </div>
     </section>
   );

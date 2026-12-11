@@ -1,5 +1,5 @@
 import React from "react";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   CountUp,
@@ -78,14 +78,14 @@ describe("ScrollEffects", () => {
     );
 
     expect(screen.getByText("1,000")).toBeInTheDocument();
-    expect(screen.getByText("HbA1c")).toBeInTheDocument();
-    expect(screen.getByText("BMI")).toBeInTheDocument();
-    expect(screen.getByText("Blood glucose")).toBeInTheDocument();
+    const sample = within(screen.getByRole("group", { name: "Illustrative example inputs" }));
+    expect(sample.getByText("HbA1c")).toBeInTheDocument();
+    expect(sample.getByText("BMI")).toBeInTheDocument();
+    expect(sample.getByText("Blood glucose")).toBeInTheDocument();
     expect(screen.getByText("42")).toBeInTheDocument();
     expect(screen.getByText("Moderate")).toBeInTheDocument();
 
-    const section = container.querySelector("section#workflow");
-    expect(section).not.toHaveClass("lg:h-[300vh]");
+    expect(container.querySelector(".workflow-line-progress")).toBeNull();
     expect(container.querySelector(".fixed")).toBeNull();
   });
 
@@ -97,11 +97,11 @@ describe("ScrollEffects", () => {
   it("unpins ScrollRiskStory below desktop breakpoint with static rows and visible Moderate badge", () => {
     setupMatchMedia(false);
     const { container } = render(<ScrollRiskStory />);
-    const section = container.querySelector("section#workflow");
-    expect(section).not.toHaveClass("lg:h-[300vh]");
-    expect(screen.getByText("HbA1c").parentElement).not.toHaveStyle({ opacity: "0" });
-    expect(screen.getByText("BMI").parentElement).not.toHaveStyle({ opacity: "0" });
-    expect(screen.getByText("Blood glucose").parentElement).not.toHaveStyle({ opacity: "0" });
+    expect(container.querySelector(".workflow-line-progress")).toBeNull();
+    const sample = within(screen.getByRole("group", { name: "Illustrative example inputs" }));
+    expect(sample.getByText("HbA1c")).toBeVisible();
+    expect(sample.getByText("BMI")).toBeVisible();
+    expect(sample.getByText("Blood glucose")).toBeVisible();
     expect(screen.getByText("42")).toBeInTheDocument();
     expect(screen.getByText("Moderate")).not.toHaveStyle({ opacity: "0" });
   });
