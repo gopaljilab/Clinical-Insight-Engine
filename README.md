@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="./clinical_insight_banner.png" alt="Clinical Insight Engine Banner" width="100%" />
+  <img src="./clinical_insight_banner_v2.jpg" alt="Clinical Insight Engine — Preventive Diabetes Risk Assessment" width="100%" />
 </p>
 
 <div align="center">
