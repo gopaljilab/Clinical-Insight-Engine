@@ -37,6 +37,7 @@ import { registerOpenApiDocs } from "./openapi";
 import { initAssessmentSocket } from "./socket/assessmentSocket";
 import { initNotesSocket } from "./socket/notesSocket";
 import { rlsContextMiddleware } from "./middleware/rlsContext";
+import { SMART_FHIR_SANDBOX_ORIGIN } from "@shared/smartFhir";
 import { createCorsMiddleware } from "./middleware/cors";
 import { getPoolMetrics } from "./db-rls";
 import {
@@ -174,7 +175,7 @@ app.use(
         styleSrc: ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com"],
         fontSrc: ["'self'", "https://fonts.gstatic.com"],
         imgSrc: ["'self'", "data:"],
-        connectSrc: ["'self'", "ws://localhost:*", "ws://127.0.0.1:*"],
+        connectSrc: ["'self'", SMART_FHIR_SANDBOX_ORIGIN, "ws://localhost:*", "ws://127.0.0.1:*"],
         frameSrc: ["'none'"],
         objectSrc: ["'none'"],
       },
