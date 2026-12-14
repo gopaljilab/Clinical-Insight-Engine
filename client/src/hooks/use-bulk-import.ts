@@ -44,14 +44,60 @@ type BatchResponse = {
   assessments?: AssessmentResponse[];
 };
 
+type BatchJob = { status: string; error?: string; result?: BatchResponse };
+
+const POLL_INTERVAL_MS = 5_000;
+const MAX_STATUS_CHECKS = 60;
+const MAX_RATE_LIMIT_WAIT_MS = 15 * 60_000;
+const DEFAULT_RATE_LIMIT_WAIT_MS = 30_000;
+
+function waitForNextPoll(delayMs: number, signal: AbortSignal): Promise<void> {
+  signal.throwIfAborted();
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      signal.removeEventListener("abort", cancel);
+      resolve();
+    }, delayMs);
+
+    function cancel() {
+      clearTimeout(timer);
+      reject(signal.reason);
+    }
+
+    signal.addEventListener("abort", cancel, { once: true });
+  });
+}
+
+function getRetryAfterDelay(retryAfter: string | null | undefined): number {
+  const value = retryAfter?.trim() ?? "";
+  const delay = /^\d+$/.test(value) ? Number(value) * 1000 : Date.parse(value) - Date.now();
+  return Number.isNaN(delay) ? DEFAULT_RATE_LIMIT_WAIT_MS : Math.max(POLL_INTERVAL_MS, delay);
+}
+
 async function loadBatchResults(jobId: string | number, signal: AbortSignal) {
-  for (let attempt = 0; attempt < 150; attempt += 1) {
-    await new Promise((resolve) => setTimeout(resolve, 2000));
+  const url = `/api/assessments/jobs/${encodeURIComponent(jobId)}`;
+  let successfulChecks = 0;
+  let delayMs = POLL_INTERVAL_MS;
+  let rateLimitWaitMs = 0;
+
+  while (successfulChecks < MAX_STATUS_CHECKS) {
+    await waitForNextPoll(delayMs, signal);
     signal.throwIfAborted();
-    const job = await ApiClient.get<{ status: string; error?: string; result?: BatchResponse }>(
-      `/api/assessments/jobs/${encodeURIComponent(jobId)}`,
-      { signal },
-    );
+    let job: BatchJob;
+    try {
+      job = await ApiClient.get<BatchJob>(url, { signal });
+    } catch (error) {
+      const responseError = error as { status?: number; retryAfter?: string | null } | null;
+      if (responseError?.status !== 429) throw error;
+
+      delayMs = getRetryAfterDelay(responseError.retryAfter);
+      rateLimitWaitMs += delayMs;
+      if (rateLimitWaitMs > MAX_RATE_LIMIT_WAIT_MS) break;
+      continue;
+    }
+
+    successfulChecks += 1;
+    delayMs = POLL_INTERVAL_MS;
     if (job.status === "completed" && Array.isArray(job.result?.assessments)) return job.result.assessments;
     if (job.status === "failed") throw new Error(job.error || "The batch could not be processed.");
     if (job.status === "completed") throw new Error("The import finished without returning its records. Check History before retrying.");
