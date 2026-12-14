@@ -2,7 +2,7 @@ joblib==1.6.0
 numpy==2.5.4
 pandas==3.0.6
 python-dateutil>=2.9.0.post0
-scikit-learn==1.9.1
+scikit-learn==1.10.0
 scipy==1.18.1
 six>=1.17.0
 threadpoolctl==3.8.0
