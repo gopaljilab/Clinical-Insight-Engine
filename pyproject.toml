@@ -5,7 +5,7 @@ description = "Add your description here"
 requires-python = ">=3.12"
 dependencies = [
     "joblib==1.6.0",
-    "numpy==2.5.4",
+    "numpy==2.5.5",
     "pandas==3.0.6",
     "scikit-learn==1.9.1",
     "scipy==1.18.1",
