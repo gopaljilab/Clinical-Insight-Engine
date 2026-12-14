@@ -13,8 +13,9 @@ const createMockApp = (isProd: boolean) => {
   app.get("/test", (req, res) => {
     res.status(200).json({ message: "success" });
   });
-  app.get("/", (_req, res) => res.status(200).type("html").send("<main>SPA</main>"));
-  app.get("/dashboard", (_req, res) => res.status(200).type("html").send("<main>SPA</main>"));
+  app.get(["/", "/dashboard", "/cohort-discovery", "/cohort"], (_req, res) => {
+    res.status(200).type("html").send("<main>SPA</main>");
+  });
   app.get("/assets/app.js", (_req, res) => res.status(200).type("javascript").send("void 0;"));
   app.get("/api/assessments", (_req, res) => res.status(200).json({ ok: true }));
   app.post("/api/assessments", (_req, res) => res.status(200).json({ ok: true }));
@@ -54,13 +55,13 @@ describe("CORS Hardening", () => {
     expect(response.body.message).toBe("success");
   });
 
-  it("allows originless navigation to the SPA root and registered pages", async () => {
-    const app = createMockApp(true);
-    const root = await request(app).get("/").set("Accept", "text/html");
-    const page = await request(app).get("/dashboard").set("Accept", "text/html");
-    expect(root.status).toBe(200);
-    expect(page.status).toBe(200);
-  });
+  it.each(["/", "/dashboard", "/cohort-discovery", "/cohort"])(
+    "allows originless navigation to %s",
+    async (path) => {
+      const response = await request(createMockApp(true)).get(path).set("Accept", "text/html");
+      expect(response.status).toBe(200);
+    },
+  );
 
   it("allows originless requests for built static assets", async () => {
     const app = createMockApp(true);

@@ -311,7 +311,7 @@ export function WhatIfRiskSimulator({ assessment, onComparisonFactors }: WhatIfR
                   {simulationResult ? formatPercent(simulatedRisk) : "--"}
                 </p>
               </div>
-              <span className={cn("inline-flex rounded-full border px-3 py-1 text-xs font-semibold", simulationResult ? getRiskBadgeClasses(simulationResult.riskCategory) : "text-slate-500 bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700")}>
+              <span className={cn("inline-flex rounded-full border px-3 py-1 text-xs font-semibold", simulationResult ? getRiskBadgeClasses(simulationResult.riskCategory) : "text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700")}>
                 {simulationResult?.riskCategory ?? t("simulator.pending")}
               </span>
             </div>

@@ -9,7 +9,7 @@ export default function Terms() {
   }, []);
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-50 via-blue-50/60 to-white dark:from-gray-900 dark:via-gray-950 dark:to-gray-900 px-5 py-16 sm:px-6 lg:px-8">
+    <main className="min-h-screen bg-gradient-to-br from-slate-50 via-blue-50/60 to-white dark:from-gray-900 dark:via-gray-950 dark:to-gray-900 px-5 py-16 sm:px-6 lg:px-8">
       <div className="mx-auto max-w-3xl">
         <div className="mb-10 flex items-center gap-3">
           <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#2563EB] text-white shadow-lg shadow-blue-600/20">
@@ -64,7 +64,7 @@ export default function Terms() {
           Back to Home
         </Link>
       </div>
-    </div>
+    </main>
   );
 }
 

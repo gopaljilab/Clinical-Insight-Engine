@@ -1,24 +1,22 @@
-# Data Privacy and HIPAA Guidelines
+# Data privacy
 
-Guidelines for securing patient record values, tokens, and medical files in compliance with HIPAA mandates.
+Use synthetic records, names, contact details, and measurements in the workspace. Use synthetic CSV, Excel, and FHIR files, and keep credentials and private deployment details out of the repository.
 
-## Retention Policy Defaults
+## Assessment and portal access
 
-The backend exposes a typed retention policy helper in `server/services/data-retention-policy.ts`.
-It does not delete records by itself; it centralizes the default windows and eligibility decisions that cleanup jobs, admin tools, or future erasure endpoints can reuse.
+Production deployments enforce [PostgreSQL row-level security](security/postgres-rls.md) through a restricted database role. App sessions and queue workers establish the relevant account scope for database operations. Providers can access records they created or own, and applicable administrator access is governed by policy.
 
-Default retention windows:
+Portal access is granted per assessment to a verified patient account. The clinician confirms the intended recipient, and can revoke the share from History. Names are display values. Sharing and revocation are written to the access audit log.
 
-- Assessments: 7 years
-- Patient records: 7 years
-- Generated exports and temporary export artifacts: 30 days
-- Audit metadata: 10 years
+Treat generated PDF and CSV files as copies outside the application's access controls. Revoking a portal share applies to subsequent portal access. See [logging redaction](security/logging-redaction.md) for handling sensitive values in diagnostic output.
 
-Supported environment overrides:
+## Retention settings
 
-- `ASSESSMENT_RETENTION_DAYS`
-- `PATIENT_RETENTION_DAYS`
-- `EXPORT_RETENTION_DAYS`
-- `AUDIT_RETENTION_DAYS`
+The [retention policy helper](../server/services/data-retention-policy.ts) determines cleanup eligibility. Actual deletion requires a cleanup process that uses the helper.
 
-PHI-bearing records should be purged once eligible unless a legal or clinical hold is active. Audit records should prefer anonymization so operational accountability can be retained without preserving direct PHI.
+| Record type | Default | Environment setting |
+| --- | --- | --- |
+| Assessments | 7 years | `ASSESSMENT_RETENTION_DAYS` |
+| Patient records | 7 years | `PATIENT_RETENTION_DAYS` |
+| Export artifacts | 30 days | `EXPORT_RETENTION_DAYS` |
+| Audit metadata | 10 years | `AUDIT_RETENTION_DAYS` |

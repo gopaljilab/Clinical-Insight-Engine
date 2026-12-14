@@ -1,7 +1,7 @@
 import React from 'react';
 import { useState } from "react";
 import { useLocation } from "wouter";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -140,13 +140,13 @@ export default function PatientLogin() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-gradient-to-br from-blue-50 to-indigo-100 dark:from-gray-900 dark:to-gray-950 p-4">
+    <main className="flex min-h-screen items-center justify-center bg-gradient-to-br from-blue-50 to-indigo-100 dark:from-gray-900 dark:to-gray-950 p-4">
       <Card className="w-full max-w-md shadow-lg dark:shadow-gray-950/50">
         <CardHeader className="text-center">
           <div className="mx-auto mb-2 flex h-12 w-12 items-center justify-center rounded-full bg-blue-100 dark:bg-blue-900">
             <Stethoscope className="h-6 w-6 text-blue-600 dark:text-blue-400" />
           </div>
-          <CardTitle className="text-xl dark:text-gray-100">Patient Portal</CardTitle>
+          <h1 className="text-xl font-semibold tracking-tight text-foreground">Patient Portal</h1>
           <CardDescription>Access your health assessments and recommendations</CardDescription>
         </CardHeader>
         <CardContent className="px-4 sm:px-6">
@@ -168,7 +168,7 @@ export default function PatientLogin() {
             </form>
           ) : (
           <Tabs defaultValue="login">
-            <TabsList className="grid w-full grid-cols-2">
+            <TabsList aria-label="Patient portal access" className="grid h-auto w-full grid-cols-2 text-foreground">
               <TabsTrigger value="login" className="min-h-[44px]">Sign In</TabsTrigger>
               <TabsTrigger value="register" className="min-h-[44px]">Register</TabsTrigger>
             </TabsList>
@@ -216,7 +216,7 @@ export default function PatientLogin() {
                   {fieldErrors.password && <p className="text-sm text-red-500">{fieldErrors.password}</p>}
                 </div>
                 <div className="flex items-center justify-between">
-                  <label className="flex items-center gap-2 text-sm text-gray-600">
+                  <label className="flex items-center gap-2 text-sm text-muted-foreground">
                     <input
                       type="checkbox"
                       checked={rememberMe}
@@ -325,7 +325,7 @@ export default function PatientLogin() {
           )}
         </CardContent>
       </Card>
-    </div>
+    </main>
   );
 }
 

@@ -1,36 +1,28 @@
-# API Error Handling Standards
+# API errors
 
-## Overview
-This document outlines the standard error handling conventions across the Clinical Insight Engine API. In a clinical context, error messages must be descriptive enough for debugging but strictly sanitized to prevent leakage of PHI (Protected Health Information) or internal system architectures.
+Read the HTTP status and the JSON `message` field. Endpoint-specific responses can include validation issues or an application-specific status. The shared [error response schema](../shared/schemas/errorResponse.ts) supports an optional `requestId` for correlating unhandled errors with backend logs.
 
-## HTTP Status Codes
-We utilize standard HTTP status codes:
-- **400 Bad Request:** Validation errors, missing required clinical metrics.
-- **401 Unauthorized:** Invalid or missing authentication token.
-- **403 Forbidden:** Valid authentication, but insufficient roles (e.g., trying to access another provider's patient).
-- **404 Not Found:** Requested resource (patient, assessment) does not exist.
-- **500 Internal Server Error:** Unhandled exceptions or ML model timeout.
+| HTTP status | Meaning |
+| --- | --- |
+| `400` | Invalid input or query parameters |
+| `401` | Authentication required |
+| `403` | Request blocked by permissions, origin checks, or CSRF validation |
+| `404` | Record missing or unavailable to the requesting account |
+| `409` | Conflicting state, such as an existing portal share |
+| `422` | Portal recipient must verify their account first |
+| `429` | Rate limit exceeded |
+| `500` | Unexpected server error |
+| `503` | Required inference unavailable or timed out |
 
-## Structured JSON Error Format
-All API errors return a standardized JSON structure.
+Request body validation can include an `errors` array with a field and message for each invalid value.
 
 ```json
 {
-  "error": {
-    "code": "VALIDATION_FAILED",
-    "message": "The provided HbA1c level is out of the clinically acceptable bounds.",
-    "details": [
-      {
-        "field": "hba1cLevel",
-        "issue": "Value must be between 2.0 and 20.0"
-      }
-    ],
-    "timestamp": "2026-06-16T12:00:00Z",
-    "traceId": "req-1234abc"
-  }
+  "message": "Validation failed.",
+  "errors": [
+    { "field": "hba1cLevel", "message": "HbA1c must be 15 or below" }
+  ]
 }
 ```
 
-## Security Best Practices
-> [!WARNING]
-> Never include raw stack traces, database schema details, or raw unredacted patient inputs in the `message` or `details` arrays. Ensure errors are intercepted globally by the Express error handler middleware.
+Queued requests return an accepted response followed by a job status. Treat a job with `status: "failed"` as a failed operation even when the status endpoint returns HTTP 200. For a support report, capture the status, time, and request ID if available. Use synthetic values and omit credentials from incident examples.

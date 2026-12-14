@@ -18,7 +18,7 @@ const COLORS = {
 };
 
 export default function Analytics() {
-  const { data: stats, isLoading, error } = useAnalytics();
+  const { data: stats, isLoading, error, refetch } = useAnalytics();
   const { toast } = useToast();
 
   const handleResearchExport = async () => {
@@ -118,7 +118,7 @@ export default function Analytics() {
             {error instanceof Error ? (error as Error).message : "Please check your connection and try again."}
           </p>
           <button
-            onClick={() => window.location.reload()}
+            onClick={() => void refetch()}
             className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90"
           >
             Retry
@@ -195,26 +195,32 @@ export default function Analytics() {
                 <CardDescription className="text-muted-foreground">Breakdown of patient population by cardiometabolic risk category.</CardDescription>
               </CardHeader>
               <CardContent className="h-[300px]">
-                <ResponsiveContainer width="100%" height="100%">
-                  <PieChart>
-                    <Pie
-                      data={distData}
-                      cx="50%"
-                      cy="50%"
-                      innerRadius={60}
-                      outerRadius={100}
-                      paddingAngle={5}
-                      dataKey="value"
-                      label={({ name, percent }) => `${name} ${(percent * 100).toFixed(0)}%`}
-                    >
-                      {distData.map((entry, index) => (
-                        <Cell key={`cell-${index}`} fill={entry.color} />
-                      ))}
-                    </Pie>
-                    <Tooltip contentStyle={{ background: "hsl(var(--popover))", border: "1px solid hsl(var(--border))", borderRadius: "8px", color: "hsl(var(--popover-foreground))" }} />
-                    <Legend wrapperStyle={{ color: "hsl(var(--foreground))" }} />
-                  </PieChart>
-                </ResponsiveContainer>
+                <ul className="sr-only" aria-label="Risk distribution">
+                  {distData.map(({ name, value }) => <li key={name}>{name}: {value}</li>)}
+                </ul>
+                <div aria-hidden="true" className="h-full">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <PieChart>
+                      <Pie
+                        rootTabIndex={-1}
+                        data={distData}
+                        cx="50%"
+                        cy="50%"
+                        innerRadius="42%"
+                        outerRadius="75%"
+                        paddingAngle={5}
+                        dataKey="value"
+                        label={({ name, percent }) => `${name} ${(percent * 100).toFixed(0)}%`}
+                      >
+                        {distData.map((entry, index) => (
+                          <Cell key={`cell-${index}`} fill={entry.color} />
+                        ))}
+                      </Pie>
+                      <Tooltip contentStyle={{ background: "hsl(var(--popover))", border: "1px solid hsl(var(--border))", borderRadius: "8px", color: "hsl(var(--popover-foreground))" }} />
+                      <Legend wrapperStyle={{ color: "hsl(var(--foreground))" }} />
+                    </PieChart>
+                  </ResponsiveContainer>
+                </div>
               </CardContent>
             </Card>
 

@@ -1,5 +1,5 @@
 import React from 'react';
-import { useState, useCallback, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip,
   ResponsiveContainer, Cell,
@@ -13,6 +13,7 @@ import {
 import { formatReadableDate } from "@/utils/dateFormat";
 import { useWhatIfBatch } from "@/hooks/use-assessments";
 import { ApiClient } from "@/lib/apiClient";
+import type { AssessmentResponse } from "@shared/routes";
 
 function getBarColor(reduction: number) {
   if (reduction > 5) return "#10b981";
@@ -25,48 +26,64 @@ export default function CounterfactualAnalysis() {
   const [searchQuery, setSearchQuery] = useState("");
   const [patientName, setPatientName] = useState("");
   const [suggestions, setSuggestions] = useState<string[]>([]);
-  const [latestAssessment, setLatestAssessment] = useState<any | null>(null);
+  const [latestAssessment, setLatestAssessment] = useState<AssessmentResponse | null>(null);
   const [loadingPatient, setLoadingPatient] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const whatIfBatch = useWhatIfBatch();
 
-  const fetchSuggestions = useCallback(async (q: string) => {
-    if (q.length < 2) { setSuggestions([]); return; }
-    try {
-      const names = await ApiClient.get<string[]>(`/api/assessments/autocomplete?q=${encodeURIComponent(q)}`);
-      setSuggestions(names);
-    } catch {}
-  }, []);
+  const [showSuggestions, setShowSuggestions] = useState(false);
+  const patientRequest = useRef<AbortController | null>(null);
+
+  useEffect(() => () => patientRequest.current?.abort(), []);
 
   useEffect(() => {
-    const t = setTimeout(() => fetchSuggestions(searchQuery), 300);
-    return () => clearTimeout(t);
-  }, [searchQuery, fetchSuggestions]);
+    const query = searchQuery.trim();
+    if (!showSuggestions || query.length < 2) {
+      setSuggestions([]);
+      return;
+    }
+    const controller = new AbortController();
+    const { signal } = controller;
+    const timer = window.setTimeout(async () => {
+      try {
+        const names = await ApiClient.get<string[]>(`/api/assessments/autocomplete?q=${encodeURIComponent(query)}`, { signal });
+        if (!signal.aborted) setSuggestions(Array.isArray(names) ? names : []);
+      } catch {
+        if (!signal.aborted) setSuggestions([]);
+      }
+    }, 300);
+    return () => { window.clearTimeout(timer); controller.abort(); };
+  }, [searchQuery, showSuggestions]);
 
-  const loadPatient = useCallback(async (name: string) => {
+  async function loadPatient(name: string) {
+    patientRequest.current?.abort();
+    const controller = new AbortController();
+    patientRequest.current = controller;
     setPatientName(name);
     setSearchQuery(name);
     setSuggestions([]);
+    setShowSuggestions(false);
     setLoadingPatient(true);
     setError(null);
     setLatestAssessment(null);
+    whatIfBatch.reset();
     try {
-      const data = await ApiClient.get<any>(`/api/assessments/patient/${encodeURIComponent(name)}/trends`);
-      const assessments = data.data ?? [];
-      if (assessments.length === 0) {
-        setError("No assessments found for this patient.");
-        return;
+      const { data } = await ApiClient.get<{ data: AssessmentResponse[] }>(
+        `/api/assessments/patient/${encodeURIComponent(name)}/trends`,
+        { signal: controller.signal },
+      );
+      if (!controller.signal.aborted) {
+        const records = data ?? [];
+        const newest = [...records].sort((a, b) => new Date(b.createdAt ?? 0).getTime() - new Date(a.createdAt ?? 0).getTime())[0];
+        setLatestAssessment(newest ?? null);
       }
-      const sorted = [...assessments].sort((a: any, b: any) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
-      const latest = sorted[0];
-      setLatestAssessment(latest);
-    } catch (err: any) {
-      setError(err.message || "Failed to load patient data");
+    } catch (err: unknown) {
+      if (!controller.signal.aborted) setError(err instanceof Error ? err.message : "Failed to load patient data");
     } finally {
-      setLoadingPatient(false);
+      if (!controller.signal.aborted) setLoadingPatient(false);
     }
-  }, []);
+  }
 
   useEffect(() => {
     if (!latestAssessment) return;
@@ -134,21 +151,32 @@ export default function CounterfactualAnalysis() {
             <CardDescription>Search for a patient to analyze their latest assessment</CardDescription>
           </CardHeader>
           <CardContent>
-            <div className="relative">
+            <div className="relative" onBlur={(event) => {
+              if (!event.currentTarget.contains(event.relatedTarget)) setShowSuggestions(false);
+            }}>
               <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
               <input
+                aria-label="Search patient name"
                 placeholder="Search patient name..."
                 value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                onKeyDown={(e) => { if (e.key === "Enter" && searchQuery.trim()) loadPatient(searchQuery.trim()); }}
+                onChange={(event) => {
+                  setSearchQuery(event.target.value);
+                  setSuggestions([]);
+                  setShowSuggestions(true);
+                }}
+                onKeyDown={(event) => {
+                  if (event.key === "Escape") setShowSuggestions(false);
+                  if (event.key === "Enter" && searchQuery.trim()) void loadPatient(suggestions.length === 1 ? suggestions[0] : searchQuery.trim());
+                }}
                 className="h-10 w-full max-w-md rounded-xl border border-border bg-background pl-10 pr-4 text-sm focus:outline-none focus:ring-2 focus:ring-primary/50"
               />
-              {suggestions.length > 0 && (
-                <div className="absolute z-10 mt-1 w-full max-w-md rounded-xl border border-border bg-card shadow-lg">
+              {showSuggestions && suggestions.length > 0 && (
+                <div className="absolute z-10 mt-1 max-h-72 w-full max-w-md overflow-y-auto rounded-xl border border-border bg-card shadow-lg">
                   {suggestions.map((name) => (
                     <button
                       key={name}
-                      className="w-full px-4 py-2.5 text-left text-sm hover:bg-muted first:rounded-t-xl last:rounded-b-xl"
+                      type="button"
+                      className="w-full break-words px-4 py-2.5 text-left text-sm hover:bg-muted focus-visible:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring first:rounded-t-xl last:rounded-b-xl"
                       onClick={() => loadPatient(name)}
                     >
                       {name}
@@ -161,7 +189,7 @@ export default function CounterfactualAnalysis() {
         </Card>
 
         {error && (
-          <div className="flex items-center gap-2 rounded-xl border border-destructive/30 bg-destructive/10 p-4 text-sm text-destructive">
+          <div role="alert" className="flex items-center gap-2 rounded-xl border border-destructive/30 bg-destructive/10 p-4 text-sm text-destructive">
             <AlertCircle className="h-4 w-4 shrink-0" />
             {error}
           </div>
@@ -183,18 +211,18 @@ export default function CounterfactualAnalysis() {
 
         {latestAssessment && (
           <>
-            <div className="flex items-center gap-3 rounded-xl border border-border bg-card p-4 shadow-sm">
-              <div className="flex h-10 w-10 items-center justify-center rounded-full bg-primary/10">
+            <div className="flex flex-wrap items-center gap-3 rounded-xl border border-border bg-card p-4 shadow-sm">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary/10">
                 <Target className="h-5 w-5 text-primary" />
               </div>
-              <div className="flex-1">
-                <p className="text-sm font-bold text-foreground">{patientName}</p>
+              <div className="min-w-0 flex-1">
+                <p className="break-words text-sm font-bold text-foreground">{patientName}</p>
                 <p className="text-xs text-muted-foreground">
                   Latest assessment: {formatReadableDate(latestAssessment.createdAt, { includeTime: false })} &middot;
                   Risk: <strong>{latestAssessment.riskScore?.toFixed(1)}%</strong> ({latestAssessment.riskCategory})
                 </p>
               </div>
-              <div className="flex gap-2 text-xs text-muted-foreground">
+              <div className="flex w-full flex-wrap gap-2 text-xs text-muted-foreground sm:w-auto">
                 <span>BMI {latestAssessment.bmi}</span>
                 <span>HbA1c {latestAssessment.hba1cLevel}%</span>
                 <span>Glucose {latestAssessment.bloodGlucoseLevel}</span>
@@ -329,7 +357,7 @@ export default function CounterfactualAnalysis() {
           <Card className="border-border bg-muted/30">
             <CardContent className="py-16 text-center">
               <Target className="h-12 w-12 mx-auto mb-4 text-muted-foreground/40" />
-              <h3 className="text-lg font-bold text-foreground mb-2">How it works</h3>
+              <h2 className="text-lg font-bold text-foreground mb-2">How it works</h2>
               <div className="max-w-lg mx-auto space-y-3 text-sm text-muted-foreground">
                 <p>1. <strong>Search</strong> for a patient by name</p>
                 <p>2. The system analyzes their <strong>latest assessment</strong></p>

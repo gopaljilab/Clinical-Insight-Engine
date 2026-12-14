@@ -11,8 +11,8 @@ import { useState, useEffect, useRef, useMemo } from "react";
 import StatusPill from "@/components/ui/StatusPill";
 import { useLocation } from "wouter";
 import { useToast } from "@/hooks/use-toast";
-import { filterAssessments, type GenderFilterValue, type RiskCategoryFilterValue } from "@/utils/filterAssessments";
-import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetClose } from "@/components/ui/sheet";
+import type { GenderFilterValue, RiskCategoryFilterValue } from "@/utils/filterAssessments";
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetClose } from "@/components/ui/sheet";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import RiskTrendChart, { PATIENT_COLORS } from "@/components/RiskTrendChart";
 import PatientTimeline from "@/components/PatientTimeline";
@@ -100,6 +100,7 @@ export default function History() {
 
   // Filter drawer state
   const [filterSheetOpen, setFilterSheetOpen] = useState(false);
+  const filterTrigger = useRef<HTMLButtonElement>(null);
   const [portalAssessment, setPortalAssessment] = useState<Assessment | null>(null);
   const [portalEmail, setPortalEmail] = useState("");
   const [portalSaving, setPortalSaving] = useState(false);
@@ -110,6 +111,13 @@ export default function History() {
     limit: PAGE_SIZE,
     sortBy: sortField,
     order: sortOrder,
+    searchTerm: searchTerm.trim(),
+    riskCategory: riskCategory === "All" ? undefined : riskCategory,
+    gender: gender === "All" ? undefined : gender,
+    minAge,
+    maxAge,
+    startDate,
+    endDate,
   });
 
   const assessmentsData = data;
@@ -305,7 +313,9 @@ export default function History() {
         body: formData
       });
       const data = await response.json();
-      toast({ title: "Success", description: data.message });
+      if (!response.ok) throw new Error(data.message || "Failed to import lab results.");
+      toast({ title: "Lab results uploaded", description: data.message });
+      void refetch();
     } catch (err: unknown) {
       toast({ title: "Upload Error", description: err instanceof Error ? (err as Error).message : String(err), variant: "destructive" });
     }
@@ -323,7 +333,7 @@ export default function History() {
       return /[",\n]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
     };
 
-    const rows = filteredAssessments.map((a) => [
+    const rows = assessments.map((a) => [
       formatAssessmentDate(a.createdAt),
       a.patientName || "Unknown Patient",
       a.age,
@@ -352,9 +362,9 @@ export default function History() {
     URL.revokeObjectURL(url);
   };
 
-  const exportFilteredPdf = async () => {
+  const exportFilteredPdf = () => {
     try {
-      downloadBulkAssessmentPdf(filteredAssessments as any);
+      downloadBulkAssessmentPdf(assessments);
     } catch (err: any) {
       toast({ title: "Export Error", description: err.message, variant: "destructive" });
     }
@@ -427,34 +437,14 @@ export default function History() {
     }
   }
 
-  const filteredAssessments = useMemo(() => {
-    return filterAssessments(assessments, {
-      searchTerm,
-      riskCategory,
-      gender,
-      ageRange: {
-        min: minAge,
-        max: maxAge,
-      },
-      dateRange: {
-        startDate,
-        endDate,
-      },
-    });
-  }, [assessments, searchTerm, riskCategory, gender, minAge, maxAge, startDate, endDate]);
-  // Pagination (Server-Side)
-  // Pagination (Client-Side) — filterAssessments does more than the server
-  // search supports (multi-field text match, custom gender semantics), so
-  // pagination math must be derived from the filtered result, not server totals.
   const totalRecords = assessmentsData?.total ?? assessments.length;
-  const filteredRecords = filteredAssessments.length;
-  const totalPages = Math.max(1, Math.ceil(filteredRecords / PAGE_SIZE));
+  const totalPages = Math.max(1, assessmentsData?.totalPages ?? Math.ceil(totalRecords / PAGE_SIZE));
   const safePage = Math.min(currentPage, totalPages);
-  const sortedAssessments = useMemo(
-    () => filteredAssessments.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE),
-    [filteredAssessments, safePage]
-  );
- 
+  const sortedAssessments = assessments;
+
+  useEffect(() => {
+    if (assessmentsData && currentPage > totalPages) setCurrentPage(totalPages);
+  }, [assessmentsData, currentPage, totalPages]);
 
   // Badges computation
   const latestBadgeAssessment = useMemo(() => {
@@ -565,12 +555,12 @@ export default function History() {
             </p>
           </div>
           <span className="text-sm font-bold bg-blue-100 text-blue-700 px-3 py-1 rounded-full border border-blue-200 shrink-0 self-start sm:self-auto">
-            {filteredRecords} of {totalRecords} records
+            {totalRecords} {hasActiveFilters ? "matching records" : "records"}
           </span>
         </div>
 
         {/* Action Toolbar */}
-        <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center">
+        <div className="flex flex-col gap-3 xl:flex-row xl:items-start">
           <div className="flex-1 min-w-0">
             <AssessmentSearchBar
               value={searchTerm}
@@ -578,10 +568,11 @@ export default function History() {
               onClear={() => setSearchTerm("")}
             />
           </div>
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
             <Button
               variant="outline"
               size="default"
+              ref={filterTrigger}
               onClick={() => setFilterSheetOpen(true)}
               className="gap-2"
             >
@@ -593,7 +584,7 @@ export default function History() {
                 </Badge>
               )}
             </Button>
-            <label className="cursor-pointer inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold bg-white border border-blue-200 text-blue-700 hover:bg-blue-50 transition-colors shadow-sm whitespace-nowrap">
+            <label className="cursor-pointer inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold bg-card border border-blue-200 text-blue-700 hover:bg-blue-50 focus-within:ring-2 focus-within:ring-ring dark:border-blue-800 dark:text-blue-300 dark:hover:bg-blue-950 transition-colors shadow-sm whitespace-nowrap">
               <Upload className="w-4 h-4" />
               Upload
               <input type="file" className="sr-only" accept=".csv" onChange={handleUploadLabResults} />
@@ -602,7 +593,7 @@ export default function History() {
               <DropdownMenuTrigger asChild>
                 <button
                   type="button"
-                  disabled={isLoading || filteredRecords === 0}
+                  disabled={isLoading || assessments.length === 0}
                   className="inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors shadow-sm whitespace-nowrap"
                 >
                   <FileDown className="w-4 h-4" />
@@ -610,21 +601,22 @@ export default function History() {
                   <ChevronDown className="w-3.5 h-3.5" />
                 </button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-44">
+              <DropdownMenuContent align="end" className="w-52">
                 <DropdownMenuItem onClick={exportFilteredCsv} className="cursor-pointer gap-3">
                   <Download className="w-4 h-4 text-muted-foreground" />
-                  <span>Export as CSV</span>
+                  <span>Export this page as CSV</span>
                 </DropdownMenuItem>
                 <DropdownMenuItem onClick={exportFilteredPdf} className="cursor-pointer gap-3">
                   <FileDown className="w-4 h-4 text-muted-foreground" />
-                  <span>Export as PDF</span>
+                  <span>Export this page as PDF</span>
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
             <select
+              aria-label="Sort assessments"
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value)}
-              className="px-3 py-2 rounded-lg border border-border bg-card focus:outline-none focus:border-blue-600 focus:ring-4 focus:ring-blue-600/20 transition-all duration-200 ease-in-out text-sm font-medium w-auto"
+              className="px-3 py-2 rounded-lg border border-border bg-card focus:outline-none focus:border-blue-600 focus:ring-4 focus:ring-blue-600/20 transition-all duration-200 ease-in-out text-sm font-medium w-full min-w-0 sm:w-auto"
             >
               <option value="date-desc">Newest First</option>
               <option value="date-asc">Oldest First</option>
@@ -706,7 +698,7 @@ export default function History() {
           <div className="p-6 bg-destructive/10 border border-destructive/20 rounded-xl text-destructive text-center">
             Failed to load history. Please try again later.
           </div>
-        ) : totalRecords === 0 ? (
+        ) : !hasActiveFilters && totalRecords === 0 ? (
           <EmptyState
             icon={Activity}
             title={t('history.emptyState.noAssessments.title')}
@@ -714,7 +706,7 @@ export default function History() {
             actionLabel={t('history.emptyState.noAssessments.actionLabel')}
             actionHref="/dashboard"
           />
-        ) : filteredRecords === 0 ? (
+        ) : assessments.length === 0 ? (
           <EmptyState
             icon={Activity}
             title={t('history.emptyState.noMatching.title')}
@@ -726,7 +718,7 @@ export default function History() {
           />
         ) : (
           <>
-            <div className="grid gap-6">
+            <div className="grid grid-cols-1 gap-6">
               <HealthBadges
                 badges={latestBadges}
                 title="Latest improvement badges"
@@ -737,7 +729,7 @@ export default function History() {
               />
             </div>
             <div className="bg-card rounded-2xl shadow-sm border border-border overflow-hidden">
-            <div className="overflow-x-auto">
+            <div role="region" aria-label="Patient assessments" tabIndex={0} className="overflow-x-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="bg-muted/50 border-b border-border text-xs text-muted-foreground uppercase tracking-wider">
@@ -885,17 +877,17 @@ export default function History() {
               <div className="text-sm text-muted-foreground font-medium">
                 Showing{" "}
                 <span className="font-semibold text-foreground">
-                  {filteredRecords === 0 ? 0 : (safePage - 1) * PAGE_SIZE + 1}
+                  {(safePage - 1) * PAGE_SIZE + 1}
                 </span>{" "}
                 to{" "}
                 <span className="font-semibold text-foreground">
-                  {Math.min(safePage * PAGE_SIZE, filteredRecords)}
+                  {(safePage - 1) * PAGE_SIZE + assessments.length}
                 </span>{" "}
                 of{" "}
                 <span className="font-semibold text-foreground">
-                  {filteredRecords}
+                  {totalRecords}
                 </span>{" "}
-                filtered records (page {safePage} of {totalPages})
+                {hasActiveFilters ? "matching records" : "records"} (page {safePage} of {totalPages})
               </div>
 
               <div className="flex items-center gap-2">
@@ -929,17 +921,10 @@ export default function History() {
 
       {/* Filter Drawer */}
       <Sheet open={filterSheetOpen} onOpenChange={setFilterSheetOpen}>
-        <SheetContent className="w-full sm:max-w-md overflow-y-auto sm:border-l sm:border-slate-200">
+        <SheetContent className="w-full sm:max-w-md overflow-y-auto sm:border-l sm:border-slate-200" onCloseAutoFocus={(event) => { event.preventDefault(); filterTrigger.current?.focus(); }}>
           <SheetHeader className="mb-6">
-            <div className="flex items-center justify-between">
-              <SheetTitle className="text-xl font-bold font-display">Filters</SheetTitle>
-              <SheetClose className="rounded-full p-2 hover:bg-muted transition-colors">
-                <X className="h-4 w-4" />
-              </SheetClose>
-            </div>
-            <p className="text-sm text-muted-foreground">
-              Narrow down patient records by risk, demographics, and date.
-            </p>
+            <SheetTitle className="pr-8 text-xl font-bold font-display">Filters</SheetTitle>
+            <SheetDescription>Narrow down patient records by risk, demographics, and date.</SheetDescription>
           </SheetHeader>
           <AssessmentFilters
             riskCategory={riskCategory}

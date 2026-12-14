@@ -6,7 +6,7 @@ interface BulkExportAssessment {
   patientName: string | null;
   gender: string | null;
   age: number | null;
-  createdAt: string | null;
+  createdAt: string | Date | null;
   riskScore: number | null;
   riskCategory: string | null;
   bmi: number | null;

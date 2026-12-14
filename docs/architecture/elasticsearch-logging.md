@@ -1,17 +1,5 @@
-# Elasticsearch Logging Architecture
+# Centralized logging
 
-## Overview
-While the Node.js application outputs JSON logs to `stdout`, enterprise deployments route these logs into an ELK (Elasticsearch, Logstash, Kibana) stack for long-term retention and anomaly detection.
+Express writes structured JSON to standard output using [Pino](../../server/logger.ts). The host can collect that output in its deployment logs. Request identifiers can help correlate API errors with backend events. The [logging redaction guide](../security/logging-redaction.md) describes how the application prepares log fields.
 
-## Architecture Pipeline
-1. **Application Layer:** Express backend uses Winston to format logs as structured JSON.
-2. **Shipper (Filebeat/Fluentd):** Runs as a sidecar container, scraping `stdout` and forwarding to Logstash.
-3. **Logstash:** Filters logs, applies secondary PII redaction if necessary, and structures indices by date.
-4. **Elasticsearch:** Indexes the logs for fast retrieval.
-5. **Kibana:** Provides operational dashboards (e.g., API error rates, model inference latency, auth failures).
-
-## Monitoring Alerts
-We configure Kibana alerts to trigger PagerDuty if:
-- Endpoint 500 Error rate exceeds 2% over a 5-minute window.
-- ML Service latency exceeds 3000ms.
-- Anomalous spikes in 401/403 Unauthorized events occur.
+Elasticsearch ingestion is an optional infrastructure integration. An operator can configure a log shipper, apply retention and access controls in the destination, and add alerts appropriate to the deployment's traffic and latency. The default Docker and Compose configurations ship only the application's logging output.

@@ -8,35 +8,22 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
-### Added
-
-_No unreleased additions._
-
 ### Changed
 
-_No unreleased changes._
+- Improved responsive layouts, keyboard navigation, dark-mode contrast, and status feedback across the clinician workspace and patient portal.
+- Updated History exports to use the visible filtered page and refreshed clinical notes after saving.
+- Added a review and confirmation step for CSV and Excel imports, with validation warnings and progress for synchronous and queued jobs.
 
 ### Fixed
 
-_No unreleased fixes._
+- Routed assessment listing through the paginated and filtered handler so History applies search, filters, and sort on the server.
+- Allowed direct navigation to both Cohort Discovery URLs in production. Fixed matching for negative comorbidity filters, smoking history, and cohort age summaries.
+- Preserved password-reset tokens during form entry and removed them from the visible browser URL.
 
 ### Documentation
 
-_No unreleased documentation updates._
-
-### Security
-
-_No unreleased security updates._
-
-### Planned
-
-- Longitudinal patient risk tracking across multiple assessments
-- Counterfactual reasoning engine ("What change reduces risk most?")
-- Cohort discovery and population-level insights dashboard
-- Integration with Electronic Health Records (EHR) systems
-- Advanced bias detection and fairness metrics for ML model
-- Cloud deployment support (Vercel / Render)
-
+- Updated setup, workflows, API, migration, deployment, privacy, and model documentation.
+- Pinned TypeDoc and regenerated the TypeScript reference.
 
 ## [1.0.0] — 2025-05-28
 

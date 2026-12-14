@@ -30,13 +30,28 @@
 import { describe, expect, it } from "vitest";
 import {
   searchQuerySchema,
+  cohortQuerySchema,
   detectSqlInjectionPattern,
   VALID_RISK_CATEGORIES,
 } from "../server/validation/searchValidation";
+
 import {
   analyzeSearchInput,
   sanitizeDatabaseError,
 } from "../server/security/sqlProtection";
+
+describe("cohort boolean filters", () => {
+  it("preserves No and Yes when parsing filter selections", () => {
+    expect(cohortQuerySchema.parse({ hypertension: "false", heartDisease: "true" }))
+      .toMatchObject({ hypertension: false, heartDisease: true });
+  });
+
+  it("leaves unselected filters unset", () => {
+    const query = cohortQuerySchema.parse({});
+    expect(query.hypertension).toBeUndefined();
+    expect(query.heartDisease).toBeUndefined();
+  });
+});
 
 // ─── detectSqlInjectionPattern Unit Tests ──────────────────────────────────
 

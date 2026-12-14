@@ -75,9 +75,10 @@ export class ApiClient {
           // fallback to statusText
         }
       }
-      const error = new Error(`${res.status}: ${errorMessage}`);
-      (error as Error & { status: number }).status = res.status;
-      throw error;
+      throw Object.assign(new Error(`${res.status}: ${errorMessage}`), {
+        status: res.status,
+        retryAfter: res.headers.get("Retry-After"),
+      });
     }
 
     // Sometimes DELETE requests have no content

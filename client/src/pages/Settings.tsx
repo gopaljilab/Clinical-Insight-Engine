@@ -93,10 +93,12 @@ export default function Settings() {
             <CardContent>
               <div className="space-y-4">
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">
+                  <label htmlFor="report-frequency" className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">
                     Report Frequency
                   </label>
                   <select
+                    id="report-frequency"
+                    aria-describedby="report-frequency-help"
                     className="w-full max-w-md rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-gray-800 px-3 py-2 text-sm text-slate-900 dark:text-gray-100 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
                     value={reportFrequency}
                     onChange={(e) => setReportFrequency(e.target.value as any)}
@@ -105,7 +107,7 @@ export default function Settings() {
                     <option value="daily">Daily</option>
                     <option value="weekly">Weekly</option>
                   </select>
-                  <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+                  <p id="report-frequency-help" className="mt-2 text-xs text-slate-500 dark:text-slate-400">
                     {reportFrequency === "daily" && "You will receive a summary email every day at 8:00 AM."}
                     {reportFrequency === "weekly" && "You will receive a summary email every Monday at 8:00 AM."}
                     {reportFrequency === "none" && "You will not receive any summary emails."}

@@ -20,6 +20,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { EmptyState } from "@/components/EmptyState";
 import { formatReadableDate } from "@/utils/dateFormat";
 import { ApiClient } from "@/lib/apiClient";
@@ -341,15 +342,7 @@ function VersionHistoryTab({ versions }: { versions: ModelVersion[] }) {
   );
 }
 
-type Tab = "metrics" | "dataset" | "history";
-
-const tabClass = (active: boolean) =>
-  `px-4 py-2 text-sm font-medium rounded-lg transition-colors ${
-    active ? "bg-blue-600 text-white" : "bg-slate-100 dark:bg-gray-800 text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-gray-700"
-  }`;
-
 export default function ModelMonitoring() {
-  const [tab, setTab] = useState<Tab>("metrics");
   const queryClient = useQueryClient();
 
   const versionsQuery = useQuery<ModelVersion[]>({
@@ -368,18 +361,7 @@ export default function ModelMonitoring() {
   });
 
   const retrainMutation = useMutation({
-    mutationFn: async () => {
-      return ApiClient.post("/api/admin/model/retrain");
-      const res = await fetch("/api/admin/model/retrain", {
-        method: "POST",
-        credentials: "include",
-      });
-      if (!res.ok) {
-        const err = await res.json();
-        throw new Error((err as Error).message || "Retrain failed");
-      }
-      return res.json();
-    },
+    mutationFn: () => ApiClient.post<{ version?: number }>("/api/admin/model/retrain"),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/admin/model/versions"] });
       queryClient.invalidateQueries({ queryKey: ["/api/admin/model/dataset-stats"] });
@@ -392,9 +374,9 @@ export default function ModelMonitoring() {
   return (
     <AppLayout>
       <div className="mx-auto max-w-6xl px-4 py-8">
-        <div className="mb-6 flex items-center justify-between">
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <Brain className="h-7 w-7 text-blue-600" />
+            <Brain className="h-7 w-7 shrink-0 text-blue-600" />
             <h1 className="text-2xl font-bold text-slate-800 dark:text-gray-100">Model Monitoring</h1>
           </div>
           <RetrainDialog onConfirm={() => retrainMutation.mutate()} isTraining={isTraining} />
@@ -410,37 +392,36 @@ export default function ModelMonitoring() {
         {retrainMutation.isSuccess && (
           <div className="mb-4 flex items-center gap-2 rounded-lg bg-green-50 dark:bg-green-950/30 p-3 text-sm text-green-700 dark:text-green-400 border border-green-200 dark:border-green-900">
             <CheckCircle2 className="h-5 w-5" />
-            Model retrained successfully (v{retrainMutation.data?.version})
+            Model retrained successfully{retrainMutation.data?.version !== undefined ? ` (v${retrainMutation.data.version})` : ""}
           </div>
         )}
 
-        <div className="mb-6 flex gap-2">
-          <button className={tabClass(tab === "metrics")} onClick={() => setTab("metrics")}>
-            Performance Metrics
-          </button>
-          <button className={tabClass(tab === "dataset")} onClick={() => setTab("dataset")}>
-            Dataset Statistics
-          </button>
-          <button className={tabClass(tab === "history")} onClick={() => setTab("history")}>
-            Version History
-          </button>
-        </div>
-
-        <Card>
-          <CardContent className="pt-6">
-            {versionsQuery.isLoading ? (
-              <div className="flex justify-center py-12">
-                <Loader2 className="h-8 w-8 animate-spin text-blue-600" />
-              </div>
-            ) : (
-              <>
-                {tab === "metrics" && <MetricsTab versions={versions} />}
-                {tab === "dataset" && <DatasetStatsTab stats={datasetStatsQuery.data ?? null} />}
-                {tab === "history" && <VersionHistoryTab versions={versions} />}
-              </>
-            )}
-          </CardContent>
-        </Card>
+        <Tabs defaultValue="metrics">
+          <TabsList aria-label="Model monitoring" className="grid h-auto w-full grid-cols-3 text-foreground sm:inline-grid sm:w-auto">
+            <TabsTrigger value="metrics" className="min-h-11 min-w-0 whitespace-normal px-1 text-xs sm:px-3 sm:text-sm">Performance Metrics</TabsTrigger>
+            <TabsTrigger value="dataset" className="min-h-11 min-w-0 whitespace-normal px-1 text-xs sm:px-3 sm:text-sm">Dataset Statistics</TabsTrigger>
+            <TabsTrigger value="history" className="min-h-11 min-w-0 whitespace-normal px-1 text-xs sm:px-3 sm:text-sm">Version History</TabsTrigger>
+          </TabsList>
+          <Card className="mt-4">
+            <CardContent className="px-4 pt-4 sm:px-6 sm:pt-6">
+              <TabsContent value="metrics" className="mt-0">
+                {versionsQuery.isLoading ? <p role="status" className="py-8 text-center text-muted-foreground">Loading model metrics…</p> : versionsQuery.isError ? (
+                  <EmptyState icon={AlertTriangle} title="Unable to load model metrics" description="Try again to refresh the model information." actionLabel="Retry" actionOnClick={() => void versionsQuery.refetch()} />
+                ) : <MetricsTab versions={versions} />}
+              </TabsContent>
+              <TabsContent value="dataset" className="mt-0">
+                {datasetStatsQuery.isLoading ? <p role="status" className="py-8 text-center text-muted-foreground">Loading dataset statistics…</p> : datasetStatsQuery.isError ? (
+                  <EmptyState icon={AlertTriangle} title="Unable to load dataset statistics" description="Try again to refresh the dataset information." actionLabel="Retry" actionOnClick={() => void datasetStatsQuery.refetch()} />
+                ) : <DatasetStatsTab stats={datasetStatsQuery.data ?? null} />}
+              </TabsContent>
+              <TabsContent value="history" className="mt-0">
+                {versionsQuery.isLoading ? <p role="status" className="py-8 text-center text-muted-foreground">Loading version history…</p> : versionsQuery.isError ? (
+                  <EmptyState icon={AlertTriangle} title="Unable to load version history" description="Try again to refresh the model history." actionLabel="Retry" actionOnClick={() => void versionsQuery.refetch()} />
+                ) : <VersionHistoryTab versions={versions} />}
+              </TabsContent>
+            </CardContent>
+          </Card>
+        </Tabs>
       </div>
     </AppLayout>
   );

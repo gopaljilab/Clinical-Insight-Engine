@@ -1,5 +1,5 @@
 import React from 'react';
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -8,6 +8,7 @@ import { AppLayout } from "@/components/layout/AppLayout";
 import { Search, TrendingUp, Activity, Weight, HeartPulse, AlertCircle } from "lucide-react";
 import { formatCompactDate, formatReadableDate } from "@/utils/dateFormat";
 import { MedicalLoader } from "@/components/ui/medical-loader";
+import { ApiClient } from "@/lib/apiClient";
 
 interface Assessment {
   id: number;
@@ -64,37 +65,61 @@ export default function ProgressTracking() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const searchPatients = useCallback(async (q: string) => {
-    if (q.length < 2) { setSuggestions([]); return; }
-    try {
-      const res = await fetch(`/api/assessments/search?q=${encodeURIComponent(q)}&limit=10`, { credentials: "include" });
-      if (!res.ok) return;
-      const data = await res.json();
-      const names = [...new Set<string>((data.data ?? []).map((a: any) => a.patientName as string))];
-      setSuggestions(names);
-    } catch { setSuggestions([]); }
-  }, []);
+  const patientRequest = useRef<AbortController | null>(null);
+  const [showSuggestions, setShowSuggestions] = useState(false);
+
+  useEffect(() => () => patientRequest.current?.abort(), []);
 
   useEffect(() => {
-    const timer = setTimeout(() => searchPatients(searchQuery), 300);
-    return () => clearTimeout(timer);
-  }, [searchQuery, searchPatients]);
+    const query = searchQuery.trim();
+    if (!showSuggestions || query.length < 2) {
+      setSuggestions([]);
+      return;
+    }
+
+    const controller = new AbortController();
+    const timer = window.setTimeout(async () => {
+      try {
+        const params = new URLSearchParams({ q: query, limit: "10" });
+        const { data } = await ApiClient.get<{ data: Pick<Assessment, "patientName">[] }>(
+          `/api/assessments/search?${params}`,
+          { signal: controller.signal },
+        );
+        if (!controller.signal.aborted) {
+          setSuggestions([...new Set(data.map((assessment) => assessment.patientName))]);
+        }
+      } catch {
+        if (!controller.signal.aborted) setSuggestions([]);
+      }
+    }, 300);
+
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [searchQuery, showSuggestions]);
 
   async function loadPatient(name: string) {
+    patientRequest.current?.abort();
+    const controller = new AbortController();
+    patientRequest.current = controller;
     setPatientName(name);
     setSearchQuery(name);
+    setShowSuggestions(false);
     setSuggestions([]);
+    setAssessments([]);
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch(`/api/assessments/patient/${encodeURIComponent(name)}/trends`, { credentials: "include" });
-      if (!res.ok) throw new Error("Failed to load patient data");
-      const data = await res.json();
-      setAssessments(data.data ?? []);
+      const data = await ApiClient.get<{ data: Assessment[] }>(
+        `/api/assessments/patient/${encodeURIComponent(name)}/trends`,
+        { signal: controller.signal },
+      );
+      if (!controller.signal.aborted) setAssessments(data.data ?? []);
     } catch (err: unknown) {
-      setError((err as Error).message || "Failed to load patient data");
+      if (!controller.signal.aborted) setError(err instanceof Error ? err.message : "Failed to load patient data");
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted) setLoading(false);
     }
   }
 
@@ -135,21 +160,32 @@ const getTrend = (current: number, old: number, lowerBetter = true) => {
             <CardDescription>Type a patient name to view their progress</CardDescription>
           </CardHeader>
           <CardContent>
-            <div className="relative">
+            <div className="relative" onBlur={(event) => {
+              if (!event.currentTarget.contains(event.relatedTarget)) setShowSuggestions(false);
+            }}>
               <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
               <Input
+                aria-label="Search patient name"
                 placeholder="Search patient name..."
                 value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                onKeyDown={(e) => { if (e.key === "Enter" && searchQuery.trim()) loadPatient(searchQuery.trim()); }}
+                onChange={(event) => {
+                  setSearchQuery(event.target.value);
+                  setSuggestions([]);
+                  setShowSuggestions(true);
+                }}
+                onKeyDown={(event) => {
+                  if (event.key === "Escape") setShowSuggestions(false);
+                  if (event.key === "Enter" && searchQuery.trim()) void loadPatient(suggestions.length === 1 ? suggestions[0] : searchQuery.trim());
+                }}
                 className="pl-10"
               />
-              {suggestions.length > 0 && (
-                <div className="absolute z-10 mt-1 w-full rounded-xl border border-slate-200 bg-white shadow-lg dark:border-slate-700 dark:bg-slate-900">
+              {showSuggestions && suggestions.length > 0 && (
+                <div className="absolute z-10 mt-1 max-h-72 w-full overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-lg dark:border-slate-700 dark:bg-slate-900">
                   {suggestions.map((name) => (
                     <button
                       key={name}
-                      className="w-full px-4 py-2.5 text-left text-sm hover:bg-slate-50 dark:hover:bg-slate-800 first:rounded-t-xl last:rounded-b-xl"
+                      type="button"
+                      className="w-full break-words px-4 py-2.5 text-left text-sm hover:bg-slate-50 focus-visible:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring dark:hover:bg-slate-800 first:rounded-t-xl last:rounded-b-xl"
                       onClick={() => loadPatient(name)}
                     >
                       {name}
@@ -162,9 +198,10 @@ const getTrend = (current: number, old: number, lowerBetter = true) => {
         </Card>
 
         {error && (
-          <div className="flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700 dark:border-red-800 dark:bg-red-950 dark:text-red-400">
+          <div role="alert" className="flex flex-wrap items-center gap-2 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700 dark:border-red-800 dark:bg-red-950 dark:text-red-400">
             <AlertCircle className="h-4 w-4 shrink-0" />
-            {error}
+            <span className="flex-1">{error}</span>
+            <Button size="sm" variant="outline" onClick={() => void loadPatient(patientName)}>Retry</Button>
           </div>
         )}
 

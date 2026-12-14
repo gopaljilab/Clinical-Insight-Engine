@@ -24,7 +24,7 @@ export function ClinicalTooltip({ metric, children, className }: ClinicalTooltip
         <button
           type="button"
           className={cn(
-            "inline-flex items-center gap-1 rounded-md border border-transparent bg-transparent text-sm font-semibold text-primary outline-none transition hover:text-primary/90 focus-visible:ring-2 focus-visible:ring-primary/50 focus-visible:ring-offset-2 focus-visible:ring-offset-background",
+            "inline-flex items-center gap-1 rounded-md border border-transparent bg-transparent text-sm font-semibold text-blue-700 outline-none transition hover:text-blue-900 dark:text-blue-300 dark:hover:text-blue-200 focus-visible:ring-2 focus-visible:ring-primary/50 focus-visible:ring-offset-2 focus-visible:ring-offset-background",
             className
           )}
         >

@@ -61,7 +61,7 @@ export default function AssessmentComparisonCard({
   };
 
   return (
-    <section className="mb-6 rounded-3xl border border-border bg-card p-6 md:p-8 shadow-sm">
+    <section className="min-w-0 rounded-3xl border border-border bg-card p-4 shadow-sm sm:p-6 md:p-8">
       <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
         <div>
           <p className="text-sm font-semibold uppercase tracking-[0.24em] text-muted-foreground">
@@ -75,7 +75,7 @@ export default function AssessmentComparisonCard({
           </p>
         </div>
 
-        <div className="grid gap-3 sm:grid-cols-2 w-full max-w-2xl">
+        <div className="grid w-full min-w-0 max-w-2xl grid-cols-1 gap-3 sm:grid-cols-2">
           <AssessmentSelector
             label="Assessment A"
             assessments={sortedAssessments}
