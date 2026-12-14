@@ -276,17 +276,19 @@ export default function Dashboard() {
             </p>
             {!showFullWidthResult && (
               <div className="mt-3">
-                <SmartFhirConnect onDataLoaded={(data) => {
-                  const allowedKeys = [
-                    "patientName", "gender", "age", "hypertension", "heartDisease",
-                    "smokingHistory", "bmi", "hba1cLevel", "bloodGlucoseLevel",
-                  ];
-                  Object.entries(data).forEach(([k, v]) => {
-                    if (allowedKeys.includes(k) && v !== undefined && v !== null) {
-                      setValue(k as any, v as any, { shouldDirty: true, shouldValidate: true });
-                    }
-                  });
-                }} />
+                <SmartFhirConnect onDataLoaded={(data) => reset({
+                  patientName: data.patientName ?? "",
+                  gender: data.gender,
+                  age: data.age,
+                  hypertension: data.hypertension,
+                  heartDisease: data.heartDisease,
+                  smokingHistory: data.smokingHistory,
+                  bmi: data.bmi,
+                  hba1cLevel: data.hba1cLevel,
+                  bloodGlucoseLevel: data.bloodGlucoseLevel,
+                  insulin: undefined,
+                  skinThickness: undefined,
+                }, { keepDefaultValues: true })} />
               </div>
             )}
           </div>

@@ -34,14 +34,16 @@ Set the backend's `DATABASE_URL` to the restricted application role, which requi
 | `SESSION_COOKIE_SECURE` | `true` for public HTTPS. The production `false` override applies only to loopback HTTP. |
 | `MODEL_SIGNING_KEY` | Matching release HMAC key, at least 32 characters. Keep `ALLOW_DEV_MODEL_SIGNING` unset or `0`. |
 | `PREDICTION_MODE` | `ml`, the default |
-| `REDIS_URL` | Optional Redis connection for queued assessments |
+| `REDIS_URL` | Private Redis connection for queued assessments. On Railway, use `${{Redis.REDIS_URL}}` and verify `/api/health` reports Redis connected. |
 | Mail provider | Set `EMAILJS_SERVICE_ID`, `EMAILJS_TEMPLATE_ID`, and `EMAILJS_PUBLIC_KEY` for EmailJS, `RESEND_API_KEY` for Resend, or `SMTP_HOST`, `SMTP_USER`, and `SMTP_PASS` for SMTP. Configure any provider-specific sender or authentication settings as needed. |
 
 The Dockerfile sets `EXPECTED_MODEL_SHA256` to the reviewed artifact hash. Update that pin together with the approved artifact and its supporting files. The inference daemon checks the hash, HMAC signature, manifest, and dataset digest before loading the release. The production rule-based mode is restricted to demos configured with `ALLOW_RULE_BASED_DEMO=true`.
 
 ## Vercel frontend
 
-Use `npm run build` and the output directory `dist/public`. With same-origin proxying, leave `VITE_API_BASE` unset so the browser can use the frontend origin for API calls and cookies. The checked-in [Vercel configuration](../vercel.json) routes `/api/:path*` and `/health` to the Render backend, and serves the React app for other paths. If you move the API to another host, update both rewrite targets to that backend's HTTPS origin and redeploy the frontend. See [Vercel rewrites](https://vercel.com/docs/routing/rewrites).
+Use `npm run build` and the output directory `dist/public`. Leave `VITE_API_BASE` unset so API requests and session cookies use the frontend origin. The checked-in configuration forwards `/api/:path*` and `/health` to `https://clinical-insight-engine-production.up.railway.app`. If the backend moves, update both rewrite targets and redeploy the frontend. [Vercel configuration](../vercel.json) · [Vercel rewrites](https://vercel.com/docs/routing/rewrites)
+
+For Google sign-in, set `GOOGLE_REDIRECT_URI` on Railway to `https://clinical-insight-engine.vercel.app/api/auth/oauth2/google/callback` and register the same URL with the Google OAuth client. The sign-in request and callback both use the Vercel origin so the browser sends the same session cookie. [Google OAuth redirect URI configuration](https://developers.google.com/identity/protocols/oauth2/web-server#creatingcred)
 
 ## Deployment checks
 

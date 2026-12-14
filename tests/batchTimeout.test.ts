@@ -31,16 +31,6 @@ vi.mock("../server/storage", () => {
   };
 });
 
-vi.mock("@shared/schema", async (importOriginal) => {
-  const actual = await importOriginal();
-  return {
-    ...actual,
-    insertAssessmentSchema: {
-      safeParse: vi.fn().mockImplementation((data) => ({ success: true, data }))
-    }
-  };
-});
-
 vi.mock("../server/db", () => ({
   getDb: vi.fn().mockReturnValue({}),
   verifyDatabaseConnection: vi.fn().mockResolvedValue(undefined),

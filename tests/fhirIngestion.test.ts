@@ -379,6 +379,25 @@ describe("FHIR Ingestion Router Integration Tests", () => {
     expect(res.body.message).toContain("Missing required field");
   });
 
+  it("prefills available fields without scoring or saving when labs are missing", async () => {
+    const app = createAuthenticatedApp();
+    await registerRoutes(createServer(), app);
+
+    const res = await request(app)
+      .post("/api/ingest/fhir/parse")
+      .send({ ...validFhirBundle, entry: validFhirBundle.entry.slice(0, 2) });
+
+    expect(res.status).toBe(200);
+    expect(res.body.data.assessment).toMatchObject({
+      patientName: "John Edward Smith",
+      bmi: 24.5,
+    });
+    expect(res.body.data.assessment).not.toHaveProperty("hba1cLevel");
+    expect(res.body.data.assessment).not.toHaveProperty("bloodGlucoseLevel");
+    expect(mockRunAssessmentInference).not.toHaveBeenCalled();
+    expect(mockCreateAssessment).not.toHaveBeenCalled();
+  });
+
   it("returns 200 and synchronous insights on successful ingestion", async () => {
     const app = createAuthenticatedApp();
     await registerRoutes(createServer(), app);

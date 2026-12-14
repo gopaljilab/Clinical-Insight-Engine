@@ -25,7 +25,7 @@ export const parseFhirBundleOnly = async (req: Request, res: Response) => {
     // 3. Convert to internal schema & validate fields
     let assessmentInput;
     try {
-      assessmentInput = convertToInternalSchema(parsed);
+      assessmentInput = convertToInternalSchema(parsed, { allowMissingVitals: true });
     } catch (err: unknown) {
       return res.status(400).json({
         status: "error",

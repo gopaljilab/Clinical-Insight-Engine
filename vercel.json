@@ -5,11 +5,11 @@
   "rewrites": [
     {
       "source": "/api/:path*",
-      "destination": "https://clinical-insight-engine.onrender.com/api/:path*"
+      "destination": "https://clinical-insight-engine-production.up.railway.app/api/:path*"
     },
     {
       "source": "/health",
-      "destination": "https://clinical-insight-engine.onrender.com/health"
+      "destination": "https://clinical-insight-engine-production.up.railway.app/health"
     },
     {
       "source": "/(.*)",

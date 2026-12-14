@@ -1,5 +1,12 @@
 import { insertAssessmentSchema, type InsertAssessment } from "../../shared/schema";
 import { parseClinicalDate, extractDatesFromText, type ExtractedDate } from "../../shared/dateParser";
+import type { SmartFhirPrefill } from "../../shared/smartFhir";
+
+const prefillSchema = insertAssessmentSchema.partial({
+  bmi: true,
+  hba1cLevel: true,
+  bloodGlucoseLevel: true,
+});
 
 export interface NormalizedPatient {
   id?: string;
@@ -362,7 +369,15 @@ export interface ConvertedAssessment {
  * Returns a `ConvertedAssessment` which bundles the validated assessment data
  * with any date warnings extracted from clinical note text.
  */
-export function convertToInternalSchema(structure: NormalizedFhirStructure): ConvertedAssessment {
+export function convertToInternalSchema(structure: NormalizedFhirStructure): ConvertedAssessment;
+export function convertToInternalSchema(
+  structure: NormalizedFhirStructure,
+  options: { allowMissingVitals: true },
+): { assessment: SmartFhirPrefill; dateWarnings: ConvertedAssessment["dateWarnings"] };
+export function convertToInternalSchema(
+  structure: NormalizedFhirStructure,
+  { allowMissingVitals = false } = {},
+): { assessment: SmartFhirPrefill; dateWarnings: ConvertedAssessment["dateWarnings"] } {
   if (!structure.patient) {
     throw new Error("Missing required field: Patient Name");
   }
@@ -541,16 +556,10 @@ export function convertToInternalSchema(structure: NormalizedFhirStructure): Con
     }
   }
 
-  if (bmi === undefined) {
-    throw new Error("Missing required field: BMI");
-  }
-
-  if (hba1cLevel === undefined) {
-    throw new Error("Missing required field: HbA1c Level");
-  }
-
-  if (bloodGlucoseLevel === undefined) {
-    throw new Error("Missing required field: Blood Glucose Level");
+  if (!allowMissingVitals) {
+    if (bmi === undefined) throw new Error("Missing required field: BMI");
+    if (hba1cLevel === undefined) throw new Error("Missing required field: HbA1c Level");
+    if (bloodGlucoseLevel === undefined) throw new Error("Missing required field: Blood Glucose Level");
   }
 
   const clinicalNote = structure.documents
@@ -593,7 +602,7 @@ export function convertToInternalSchema(structure: NormalizedFhirStructure): Con
     };
   });
 
-  const assessment: InsertAssessment = {
+  const assessment = {
     patientName: structure.patient.name,
     gender: structure.patient.gender,
     age,
@@ -609,7 +618,8 @@ export function convertToInternalSchema(structure: NormalizedFhirStructure): Con
 
   // Zod parsing will validate range values
   try {
-    const validated = insertAssessmentSchema.parse(assessment);
+    const schema = allowMissingVitals ? prefillSchema : insertAssessmentSchema;
+    const validated = schema.parse(assessment);
     return { assessment: validated, dateWarnings };
   } catch (err: unknown) {
     if ((err as any).issues && (err as any).issues.length > 0) {

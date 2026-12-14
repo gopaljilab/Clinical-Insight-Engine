@@ -27,6 +27,12 @@ SELECT current_user, row_security_active('public.assessments'::regclass);
 
 The runtime connection should return `cie_app` and `true`. If startup reports inactive row-level security, use this check against the same connection the app uses. Verify migration `0007` and that the effective role has neither `SUPERUSER` nor `BYPASSRLS`.
 
+On Supabase, apply [the Data API grant restrictions](../../script/restrict-supabase-data-api-access.sql) with the database owner after the schema and runtime grants are in place. This removes direct access to the application's tables and sequences from the `anon` and `authenticated` roles. Browser requests reach these resources through Express.
+
+```sh
+psql "$CIE_MIGRATION_URL" -v ON_ERROR_STOP=1 --single-transaction -f script/restrict-supabase-data-api-access.sql
+```
+
 ## Request and worker scope
 
 The application places the authenticated account ID, email, and role in transaction-local PostgreSQL settings. The Express request and its repository operations share that transaction through AsyncLocalStorage. A successful response waits for the commit. An unsuccessful response or disconnected request rolls back. Queue workers establish the assessment owner's scope when they save a result.
