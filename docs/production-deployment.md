@@ -10,6 +10,10 @@
 - Output directory: `dist/public`
 - Leave `VITE_API_BASE` unset when using the same-origin rewrites in `vercel.json`. Point the rewrites at the intended backend so the browser can use same-origin session cookies.
 
+The production rewrites send `/api/:path*` and `/health` to `https://clinical-insight-engine-production.up.railway.app`. When changing the backend host, update both destinations.
+
+For Google sign-in through the Vercel proxy, set `GOOGLE_REDIRECT_URI=https://clinical-insight-engine.vercel.app/api/auth/oauth2/google/callback` on the Railway backend and register the same URL in the Google OAuth client's authorized redirect URIs. The browser uses the Vercel origin for both the sign-in request and callback so it can send the same session cookie. [Google OAuth redirect URI configuration](https://developers.google.com/identity/protocols/oauth2/web-server#creatingcred)
+
 ## Backend image and hosting requirements
 
 Run the Docker image on a persistent container service that supports Node.js 22 and Python 3.12 and routes public HTTP traffic to container port `5000`. Vercel's current static output does not host the Express process or persistent Python daemon. `docker-compose.yml` is development-only: it mounts the source tree and runs the migration journal at startup; do not use it for production.
