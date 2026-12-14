@@ -47,7 +47,7 @@ Configure these on the backend service, never as Vite build variables:
 - `PREDICTION_MODE=ml` (the default; only the exact value `rule-based` enables the separately labeled heuristic mode)
 - `SMTP_HOST`, `SMTP_USER`, and `SMTP_PASS` (the server currently requires these in production at startup, even if email verification is not being exercised)
 - Optional `MODEL_VERSION` override; otherwise Python returns a short SHA-256 digest of the loaded artifact
-- `REDIS_URL` if asynchronous assessment queues are enabled
+- `REDIS_URL` for asynchronous assessment queues. On Railway, reference the private Redis service with `${{Redis.REDIS_URL}}`. Check that `/api/health` reports `redis: "connected"` after deploying the backend.
 - Email sender credentials beyond the required SMTP connection and OAuth credentials only if those features are enabled
 
 Generate `SESSION_SECRET`, `JWT_SECRET`, and `MODEL_SIGNING_KEY` independently. For example, run `openssl rand -base64 48` three times on a trusted machine and enter each output directly into the backend host's secret manager. Do not use the development JWT warning/default in production; the server validates `JWT_SECRET` during startup and rejects missing or short values.
