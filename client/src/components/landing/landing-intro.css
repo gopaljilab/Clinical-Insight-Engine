@@ -1,0 +1,113 @@
+.clinical-intro {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  overflow: hidden;
+  background: radial-gradient(ellipse at center, var(--landing-tint), var(--landing-bg) 72%);
+  animation: intro-exit 360ms 1380ms ease-in-out forwards;
+}
+
+.clinical-intro::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(var(--landing-line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--landing-line) 1px, transparent 1px);
+  background-position: center;
+  background-size: 36px 36px;
+  mask-image: radial-gradient(ellipse, #000 5%, transparent 68%);
+  opacity: .55;
+}
+
+.clinical-intro-mark {
+  position: relative;
+  width: clamp(480px, 62vw, 810px);
+  color: var(--landing-blue);
+}
+
+.clinical-intro-mark::before {
+  content: "";
+  position: absolute;
+  inset: 20% auto auto 50%;
+  height: 60%;
+  aspect-ratio: 1;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  animation: intro-ripple 940ms 470ms ease-out both;
+}
+
+.clinical-intro-mark svg {
+  display: block;
+  width: 100%;
+  mask-image: linear-gradient(90deg, transparent, black 28% 72%, transparent);
+}
+
+.clinical-intro-mark :is(path, circle) {
+  stroke-dasharray: 1;
+  animation: intro-draw 410ms ease-out both;
+}
+
+.clinical-intro-mark .intro-orbit {
+  animation-delay: 270ms;
+  animation-duration: 580ms;
+}
+
+.clinical-intro-mark .intro-beat {
+  animation-delay: 300ms;
+  animation-duration: 390ms;
+}
+
+.clinical-intro-mark .intro-outgoing {
+  animation-delay: 650ms;
+}
+
+.intro-bars rect {
+  transform-box: fill-box;
+  transform-origin: bottom;
+  animation: intro-bars 320ms 530ms cubic-bezier(.22, 1, .36, 1) both;
+}
+
+.intro-bars rect:nth-child(2) { animation-delay: 590ms; }
+.intro-bars rect:nth-child(3) { animation-delay: 650ms; }
+
+.clinical-intro-name {
+  position: relative;
+  font: 700 clamp(1.45rem, 6.5vw, 3.125rem)/1.12 var(--landing-display);
+  letter-spacing: -.045em;
+  animation: intro-name 510ms 390ms cubic-bezier(.22, 1, .36, 1) both;
+}
+
+.clinical-intro-name strong {
+  font-weight: inherit;
+  color: var(--landing-blue);
+}
+
+@keyframes intro-draw {
+  from { stroke-dashoffset: 1; }
+  to { stroke-dashoffset: 0; }
+}
+
+@keyframes intro-bars {
+  from { transform: scaleY(0); }
+}
+
+@keyframes intro-ripple {
+  from { transform: translateX(-50%) scale(.94); opacity: .38; }
+  to { transform: translateX(-50%) scale(2.25); opacity: 0; }
+}
+
+@keyframes intro-name {
+  from { transform: translateY(14px); opacity: 0; }
+}
+
+@keyframes intro-exit {
+  to { opacity: 0; visibility: hidden; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .clinical-intro { display: none; }
+}

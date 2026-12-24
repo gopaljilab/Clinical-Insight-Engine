@@ -1,61 +1,69 @@
-import React from "react";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import ThemeToggle from "./ThemeToggle";
 import { ThemeProvider } from "./ThemeProvider";
 
+function renderToggle() {
+  return render(
+    <ThemeProvider storageKey="theme-test">
+      <ThemeToggle />
+    </ThemeProvider>
+  );
+}
+
 describe("ThemeToggle", () => {
+  let preference: EventTarget & { matches: boolean };
+
   beforeEach(() => {
-    localStorage.clear();
-    document.documentElement.classList.remove("light", "dark");
-    Object.defineProperty(window, "matchMedia", {
-      writable: true,
-      value: vi.fn().mockImplementation((query: string) => ({
-        matches: false,
-        media: query,
-        onchange: null,
-        addListener: vi.fn(),
-        removeListener: vi.fn(),
-        addEventListener: vi.fn(),
-        removeEventListener: vi.fn(),
-        dispatchEvent: vi.fn(),
-      })),
-    });
+    preference = Object.assign(new EventTarget(), { matches: false });
+    vi.stubGlobal("matchMedia", () => preference);
   });
 
   afterEach(() => {
-    localStorage.clear();
-    vi.restoreAllMocks();
+    localStorage.removeItem("theme-test");
+    document.documentElement.classList.remove("light", "dark");
+    vi.unstubAllGlobals();
   });
 
-  it("offers Light, Dark, and System options with visible focus ring and current theme indicator", async () => {
-    render(
-      <ThemeProvider storageKey="theme-test" defaultTheme="system">
-        <ThemeToggle />
-      </ThemeProvider>,
-    );
-
-    const trigger = screen.getByRole("button", { name: /toggle theme/i });
-    expect(trigger).toHaveAttribute("aria-label", "Toggle theme (current: system)");
-    expect(trigger.className).toContain("focus-visible:ring-2");
-
-    trigger.focus();
-    fireEvent.keyDown(trigger, { key: "ArrowDown" });
-
-    const lightItem = await screen.findByRole("menuitemradio", { name: "Light" });
-    const darkItem = screen.getByRole("menuitemradio", { name: "Dark" });
-    const systemItem = screen.getByRole("menuitemradio", { name: "System" });
-
-    expect(systemItem).toHaveAttribute("aria-checked", "true");
-    expect(lightItem).toHaveAttribute("aria-checked", "false");
-    expect(darkItem).toHaveAttribute("aria-checked", "false");
-
-    fireEvent.click(darkItem);
-    expect(localStorage.getItem("theme-test")).toBe("dark");
+  it("switches in one click without opening a menu and remembers the choice", () => {
+    const { unmount } = renderToggle();
+    const button = screen.getByRole("button", { name: "Switch to dark mode" });
+    expect(button).not.toHaveAttribute("aria-haspopup");
+    expect(button.className).toContain("focus-visible:ring-2");
+    fireEvent.click(button);
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
     expect(document.documentElement).toHaveClass("dark");
-    expect(screen.getByRole("button", { name: /toggle theme/i })).toHaveAttribute(
-      "aria-label",
-      "Toggle theme (current: dark)",
-    );
+    expect(localStorage.getItem("theme-test")).toBe("dark");
+    unmount();
+
+    renderToggle();
+    fireEvent.click(screen.getByRole("button", { name: "Switch to light mode" }));
+    expect(document.documentElement).toHaveClass("light");
+    expect(localStorage.getItem("theme-test")).toBe("light");
+  });
+
+  it("starts from a dark device preference and switches directly to light", () => {
+    preference.matches = true;
+    renderToggle();
+    expect(document.documentElement).toHaveClass("dark");
+    expect(localStorage.getItem("theme-test")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Switch to light mode" }));
+    expect(document.documentElement).toHaveClass("light");
+  });
+
+  it("follows a saved system preference until the user chooses a mode", () => {
+    localStorage.setItem("theme-test", "system");
+    renderToggle();
+    function setDeviceDark(matches: boolean) {
+      preference.matches = matches;
+      act(() => { preference.dispatchEvent(new Event("change")); });
+    }
+    setDeviceDark(true);
+    expect(document.documentElement).toHaveClass("dark");
+    fireEvent.click(screen.getByRole("button", { name: "Switch to light mode" }));
+    setDeviceDark(false);
+    setDeviceDark(true);
+    expect(document.documentElement).toHaveClass("light");
+    expect(screen.getByRole("button", { name: "Switch to dark mode" })).toBeInTheDocument();
   });
 });
