@@ -7,6 +7,7 @@ import {
 import CTASection from "@/components/landing/CTASection";
 import FeaturesSection from "@/components/landing/FeaturesSection";
 import HeroSection from "@/components/landing/HeroSection";
+import LandingIntro from "@/components/landing/LandingIntro";
 import ModelTransparency from "@/components/landing/ModelTransparency";
 import StatsSection from "@/components/landing/StatsSection";
 import { FaqItem, Reveal, ScrollProgress, ScrollRiskStory, StaggerGroup, StaggerItem } from "@/components/landing/ScrollEffects";
@@ -216,6 +217,7 @@ export default function Landing() {
 
   return (
     <div className="premium-landing">
+      <LandingIntro />
       <a href="#landing-main" className="landing-skip">Skip to content</a>
       <ScrollProgress />
       <LandingNavigation onLogin={openLogin} />

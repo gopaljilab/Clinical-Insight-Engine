@@ -168,7 +168,7 @@ html:has(.premium-landing) {
   gap: 0.55rem;
 }
 
-.landing-nav-actions button[aria-label^="Toggle theme"],
+.landing-nav-actions .theme-toggle,
 .landing-menu-button {
   display: inline-grid;
   width: 42px;
